@@ -68,7 +68,7 @@ class GitHubPullRequestClientTest {
                     return requests.size() == 1 ? metadataResponse : diffResponse;
                 });
 
-        var properties = new GitHubProperties("https://api.github.com", "secret-token", 5_000, 2_000_000);
+        var properties = new GitHubProperties("https://api.github.com", "secret-token", 5_000, 2_000_000, "", false);
         var client = new GitHubPullRequestClient(properties, objectMapper, httpClient);
 
         GitHubPullRequest pr = client.fetch(PullRequestRef.parse("https://github.com/o/r/pull/9"));
@@ -87,12 +87,35 @@ class GitHubPullRequestClientTest {
     }
 
     @Test
+    void postsPullRequestComment() throws Exception {
+        HttpResponse<String> created = response(201,
+                "{\"html_url\":\"https://github.com/o/r/pull/9#issuecomment-1\"}");
+        List<HttpRequest> requests = new ArrayList<>();
+        HttpClient httpClient = mock(HttpClient.class);
+        when(httpClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
+                .thenAnswer(invocation -> {
+                    requests.add(invocation.getArgument(0));
+                    return created;
+                });
+        var properties = new GitHubProperties("https://api.github.com", "secret-token", 5_000, 2_000_000, "", true);
+        var client = new GitHubPullRequestClient(properties, objectMapper, httpClient);
+
+        String url = client.createPullRequestComment(
+                PullRequestRef.parse("https://github.com/o/r/pull/9"), "## Report");
+
+        assertThat(url).isEqualTo("https://github.com/o/r/pull/9#issuecomment-1");
+        assertThat(requests.getFirst().uri().toString())
+                .isEqualTo("https://api.github.com/repos/o/r/issues/9/comments");
+        assertThat(requests.getFirst().method()).isEqualTo("POST");
+    }
+
+    @Test
     void mapsNotFoundToHelpfulError() throws Exception {
         HttpResponse<String> notFound = response(404, "{}");
         HttpClient httpClient = mock(HttpClient.class);
         when(httpClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
                 .thenReturn(notFound);
-        var properties = new GitHubProperties("https://api.github.com", "", 5_000, 2_000_000);
+        var properties = new GitHubProperties("https://api.github.com", "", 5_000, 2_000_000, "", false);
         var client = new GitHubPullRequestClient(properties, objectMapper, httpClient);
 
         assertThatThrownBy(() -> client.fetch(PullRequestRef.parse("https://github.com/o/r/pull/9")))

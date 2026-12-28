@@ -65,6 +65,52 @@ public class GitHubPullRequestClient {
                 diff);
     }
 
+    /**
+     * Posts a comment on a pull request (via the issues comments API) and
+     * returns the comment URL. Requires a token with write access.
+     */
+    public String createPullRequestComment(PullRequestRef ref, String body) {
+        String base = properties.apiBaseUrl();
+        while (base.endsWith("/")) {
+            base = base.substring(0, base.length() - 1);
+        }
+        URI endpoint = URI.create(base + "/repos/" + ref.owner() + "/" + ref.repo()
+                + "/issues/" + ref.number() + "/comments");
+        String payload;
+        try {
+            payload = objectMapper.writeValueAsString(java.util.Map.of("body", body));
+        } catch (JsonProcessingException ex) {
+            throw new GitHubApiException("Failed to build comment request", 0, ex);
+        }
+        HttpRequest.Builder builder = HttpRequest.newBuilder(endpoint)
+                .timeout(Duration.ofMillis(properties.timeoutMs()))
+                .header("Accept", "application/vnd.github+json")
+                .header("Content-Type", "application/json")
+                .header("X-GitHub-Api-Version", "2022-11-28")
+                .header("User-Agent", "ReviewPilot")
+                .POST(HttpRequest.BodyPublishers.ofString(payload));
+        if (properties.hasToken()) {
+            builder.header("Authorization", "Bearer " + properties.token());
+        }
+        HttpResponse<String> response;
+        try {
+            response = httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+        } catch (IOException ex) {
+            throw new GitHubApiException("GitHub comment request failed: " + ex.getMessage(), 0, ex);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new GitHubApiException("GitHub comment request interrupted", 0, ex);
+        }
+        if (response.statusCode() != 201) {
+            throw new GitHubApiException(errorMessage(response.statusCode()), response.statusCode());
+        }
+        try {
+            return objectMapper.readTree(response.body()).path("html_url").asText("");
+        } catch (JsonProcessingException ex) {
+            throw new GitHubApiException("GitHub returned invalid JSON for comment", 201, ex);
+        }
+    }
+
     private URI pullRequestUri(PullRequestRef ref) {
         String base = properties.apiBaseUrl();
         while (base.endsWith("/")) {

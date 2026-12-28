@@ -42,3 +42,5 @@ reviewpilot:
     token: ${GITHUB_TOKEN:}
     timeout-ms: ${GITHUB_TIMEOUT_MS:30000}
     max-diff-bytes: ${GITHUB_MAX_DIFF_BYTES:2000000}
+    webhook-secret: ${GITHUB_WEBHOOK_SECRET:}
+    writeback-enabled: ${REVIEWPILOT_WRITEBACK_ENABLED:false}

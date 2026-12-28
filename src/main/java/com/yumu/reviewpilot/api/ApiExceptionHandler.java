@@ -1,6 +1,7 @@
 package com.yumu.reviewpilot.api;
 
 import com.yumu.reviewpilot.github.GitHubApiException;
+import com.yumu.reviewpilot.github.WebhookException;
 import com.yumu.reviewpilot.service.ReviewJobNotFoundException;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
@@ -32,6 +33,17 @@ public class ApiExceptionHandler {
             default -> HttpStatus.BAD_GATEWAY;
         };
         return ResponseEntity.status(status).body(Map.of("error", ex.getMessage()));
+    }
+
+    @ExceptionHandler(WebhookException.class)
+    public ResponseEntity<Map<String, String>> handleWebhook(WebhookException ex) {
+        return ResponseEntity.status(HttpStatus.valueOf(ex.status()))
+                .body(Map.of("error", ex.getMessage()));
+    }
+
+    @ExceptionHandler(IllegalStateException.class)
+    public ResponseEntity<Map<String, String>> handleConflict(IllegalStateException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", ex.getMessage()));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

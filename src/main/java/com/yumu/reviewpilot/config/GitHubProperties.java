@@ -12,7 +12,9 @@ public record GitHubProperties(
         String apiBaseUrl,
         String token,
         long timeoutMs,
-        int maxDiffBytes
+        int maxDiffBytes,
+        String webhookSecret,
+        boolean writebackEnabled
 ) {
     public GitHubProperties {
         apiBaseUrl = (apiBaseUrl == null || apiBaseUrl.isBlank())
@@ -20,6 +22,11 @@ public record GitHubProperties(
         token = token == null ? "" : token.trim();
         timeoutMs = timeoutMs <= 0 ? 30_000 : timeoutMs;
         maxDiffBytes = maxDiffBytes <= 0 ? 2_000_000 : Math.min(maxDiffBytes, 20_000_000);
+        webhookSecret = webhookSecret == null ? "" : webhookSecret.trim();
+    }
+
+    public boolean hasWebhookSecret() {
+        return !webhookSecret.isBlank();
     }
 
     public boolean hasToken() {

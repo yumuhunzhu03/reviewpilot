@@ -55,6 +55,21 @@ public class ReviewJob {
     @Column(length = 64)
     private String baseSha;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 32)
+    private WritebackStatus writebackStatus = WritebackStatus.NOT_REQUESTED;
+
+    @Column(length = 512)
+    private String commentUrl;
+
+    @Column(columnDefinition = "TEXT")
+    private String commentPreview;
+
+    @Column(length = 1000)
+    private String writebackError;
+
+    private Instant writebackAt;
+
     @Column(nullable = false)
     private Instant createdAt;
 
@@ -91,6 +106,36 @@ public class ReviewJob {
         job.headSha = headSha;
         job.baseSha = baseSha;
         return job;
+    }
+
+    public void markWritebackDryRun(String commentPreview) {
+        this.writebackStatus = WritebackStatus.DRY_RUN;
+        this.commentPreview = commentPreview;
+        this.writebackError = null;
+        this.writebackAt = Instant.now();
+        touch();
+    }
+
+    public void markWritebackSent(String commentUrl, String commentPreview) {
+        this.writebackStatus = WritebackStatus.SENT;
+        this.commentUrl = commentUrl;
+        this.commentPreview = commentPreview;
+        this.writebackError = null;
+        this.writebackAt = Instant.now();
+        touch();
+    }
+
+    public void markWritebackFailed(String error) {
+        this.writebackStatus = WritebackStatus.FAILED;
+        this.writebackError = error;
+        this.writebackAt = Instant.now();
+        touch();
+    }
+
+    public void markWritebackSkipped() {
+        this.writebackStatus = WritebackStatus.SKIPPED;
+        this.writebackAt = Instant.now();
+        touch();
     }
 
     public void markRunning() {
@@ -178,6 +223,26 @@ public class ReviewJob {
 
     public String getBaseSha() {
         return baseSha;
+    }
+
+    public WritebackStatus getWritebackStatus() {
+        return writebackStatus;
+    }
+
+    public String getCommentUrl() {
+        return commentUrl;
+    }
+
+    public String getCommentPreview() {
+        return commentPreview;
+    }
+
+    public String getWritebackError() {
+        return writebackError;
+    }
+
+    public Instant getWritebackAt() {
+        return writebackAt;
     }
 
     public Instant getCreatedAt() {

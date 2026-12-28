@@ -2,6 +2,7 @@ package com.yumu.reviewpilot.api;
 
 import com.yumu.reviewpilot.domain.ReviewJob;
 import com.yumu.reviewpilot.service.ReviewJobService;
+import com.yumu.reviewpilot.service.WritebackService;
 import jakarta.validation.Valid;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
@@ -22,9 +23,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class ReviewController {
 
     private final ReviewJobService service;
+    private final WritebackService writebackService;
 
-    public ReviewController(ReviewJobService service) {
+    public ReviewController(ReviewJobService service, WritebackService writebackService) {
         this.service = service;
+        this.writebackService = writebackService;
     }
 
     @PostMapping("/local-diff")
@@ -44,6 +47,12 @@ public class ReviewController {
     @GetMapping("/{id}")
     public ReviewJobResponse getJob(@PathVariable UUID id) {
         ReviewJob job = service.getJob(id);
+        return ReviewJobResponse.from(job, service.getFiles(id), service.getFindings(id), service.getLlmCallLog(id));
+    }
+
+    @PostMapping("/{id}/writeback")
+    public ReviewJobResponse writeback(@PathVariable UUID id) {
+        ReviewJob job = writebackService.writeback(id);
         return ReviewJobResponse.from(job, service.getFiles(id), service.getFindings(id), service.getLlmCallLog(id));
     }
 

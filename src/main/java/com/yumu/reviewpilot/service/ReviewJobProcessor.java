@@ -40,6 +40,7 @@ public class ReviewJobProcessor {
     private final DiffParser diffParser;
     private final RuleEngine ruleEngine;
     private final OpenAiCompatibleLlmReviewer llmReviewer;
+    private final WritebackService writebackService;
 
     public ReviewJobProcessor(ReviewJobRepository jobRepository,
                               ReviewFileRepository fileRepository,
@@ -47,7 +48,8 @@ public class ReviewJobProcessor {
                               LlmCallLogRepository llmCallLogRepository,
                               DiffParser diffParser,
                               RuleEngine ruleEngine,
-                              OpenAiCompatibleLlmReviewer llmReviewer) {
+                              OpenAiCompatibleLlmReviewer llmReviewer,
+                              WritebackService writebackService) {
         this.jobRepository = jobRepository;
         this.fileRepository = fileRepository;
         this.findingRepository = findingRepository;
@@ -55,6 +57,7 @@ public class ReviewJobProcessor {
         this.diffParser = diffParser;
         this.ruleEngine = ruleEngine;
         this.llmReviewer = llmReviewer;
+        this.writebackService = writebackService;
     }
 
     @Async("reviewTaskExecutor")
@@ -98,6 +101,12 @@ public class ReviewJobProcessor {
 
             job.markCompleted();
             jobRepository.save(job);
+            try {
+                writebackService.writeback(jobId);
+            } catch (RuntimeException ex) {
+                // Write-back must never fail a completed review.
+                log.warn("Write-back step failed for job {}: {}", jobId, ex.getMessage());
+            }
         } catch (RuntimeException ex) {
             log.warn("Review job {} failed: {}", jobId, ex.getMessage());
             job.markFailed(sanitize(ex.getMessage()));

@@ -6,7 +6,7 @@ The goal is not to replace GitHub Copilot code review or human reviewers. Review
 
 ## Status
 
-Day 1 foundation, the Day 2 deterministic rule engine, the Day 3 LLM reviewer, and Day 4 GitHub PR ingestion are in place:
+Day 1 foundation, the Day 2 deterministic rule engine, the Day 3 LLM reviewer, Day 4 GitHub PR ingestion, and Day 5 webhook + write-back are in place:
 
 - Spring Boot 3.3 / Java 21 backend skeleton
 - Review job state machine (`PENDING -> RUNNING -> COMPLETED/FAILED`)
@@ -17,10 +17,12 @@ Day 1 foundation, the Day 2 deterministic rule engine, the Day 3 LLM reviewer, a
 - Findings persisted with severity, file/line, evidence, and suggestions, sorted by severity in the report
 - LLM reviewer (OpenAI-compatible, DeepSeek by default): structured JSON findings, every finding validated against the parsed diff so hallucinated files/lines are dropped, merged with rule findings without duplicating a line
 - LLM call log per job: status, model, prompt version, token usage, latency, attempts, dropped findings; no API key means the LLM stage is skipped and rules still run, and LLM failures degrade to rules-only instead of failing the job
+- GitHub webhook endpoint (`POST /api/webhooks/github`): HMAC-SHA256 signature verification, delivery-ID idempotency, PR opened/reopened/synchronize/ready-for-review triggers a review; disabled until `GITHUB_WEBHOOK_SECRET` is set
+- PR comment write-back: Markdown report with findings and LLM token usage; dry-run by default (preview stored on the job), posts for real only with `REVIEWPILOT_WRITEBACK_ENABLED=true` and a write-capable `GITHUB_TOKEN`; a job never posts twice
 - Minimal web page for submitting a diff and inspecting findings
 - Actuator health endpoint
 
-Next milestones are webhook write-back and the seeded-defect evaluation benchmark.
+Next milestone is the seeded-defect evaluation benchmark.
 
 ## Run locally
 
@@ -36,6 +38,11 @@ To enable the LLM reviewer, set `LLM_API_KEY` in your environment before startin
 Then open <http://localhost:8080> and paste a unified diff, or call the API:
 
 ```bash
+# Webhook: point a GitHub repository webhook (pull_request events) at
+# POST http://localhost:8080/api/webhooks/github with the same secret as
+# GITHUB_WEBHOOK_SECRET. Write-back stays dry-run until
+# REVIEWPILOT_WRITEBACK_ENABLED=true.
+
 curl -X POST http://localhost:8080/api/reviews/github-pr \
   -H 'Content-Type: application/json' \
   -d '{"pullRequestUrl":"https://github.com/owner/repo/pull/123"}'

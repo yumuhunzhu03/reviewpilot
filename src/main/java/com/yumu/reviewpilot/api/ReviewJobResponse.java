@@ -7,6 +7,7 @@ import com.yumu.reviewpilot.domain.ReviewFile;
 import com.yumu.reviewpilot.domain.ReviewJob;
 import com.yumu.reviewpilot.domain.Severity;
 import com.yumu.reviewpilot.domain.SourceType;
+import com.yumu.reviewpilot.domain.WritebackStatus;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -30,7 +31,11 @@ public record ReviewJobResponse(
         List<ReviewFileResponse> files,
         List<FindingResponse> findings,
         Map<Severity, Long> findingCounts,
-        LlmCallResponse llm
+        LlmCallResponse llm,
+        WritebackStatus writebackStatus,
+        String commentUrl,
+        String commentPreview,
+        String writebackError
 ) {
     static ReviewJobResponse from(ReviewJob job, List<ReviewFile> files, List<Finding> findings, LlmCallLog llmCallLog) {
         return new ReviewJobResponse(
@@ -50,7 +55,11 @@ public record ReviewJobResponse(
                 files.stream().map(ReviewFileResponse::from).toList(),
                 findings.stream().map(FindingResponse::from).toList(),
                 findings.stream().collect(Collectors.groupingBy(Finding::getSeverity, Collectors.counting())),
-                LlmCallResponse.from(llmCallLog));
+                LlmCallResponse.from(llmCallLog),
+                job.getWritebackStatus(),
+                job.getCommentUrl(),
+                job.getCommentPreview(),
+                job.getWritebackError());
     }
 
     static ReviewJobResponse summary(ReviewJob job) {

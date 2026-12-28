@@ -54,7 +54,8 @@
         (data.llm.promptTokens != null ? ` (${data.llm.promptTokens}+${data.llm.completionTokens} tokens)` : '') : '';
       const source = data.repositoryFullName
         ? ` · ${data.repositoryFullName}#${data.pullRequestNumber} @ ${(data.headSha || '').slice(0, 7)}` : '';
-      summary.textContent = `Status: ${data.status}` + source + (countText ? ` · ${countText}` : '') + llm;
+      const writeback = data.writebackStatus && data.writebackStatus !== 'NOT_REQUESTED' ? ` · Write-back: ${data.writebackStatus}` : '';
+      summary.textContent = `Status: ${data.status}` + source + (countText ? ` · ${countText}` : '') + llm + writeback;
       const items = data.findings || [];
       findings.innerHTML = items.length === 0
         ? '<p>No findings.</p>'

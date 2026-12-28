@@ -13,7 +13,12 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.yumu.reviewpilot.github.GitHubPullRequest;
 import com.yumu.reviewpilot.github.GitHubPullRequestClient;
 import com.yumu.reviewpilot.github.PullRequestRef;
+import java.nio.charset.StandardCharsets;
+import java.util.HexFormat;
 import java.util.Map;
+import java.util.UUID;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -125,6 +130,86 @@ class ReviewControllerTest {
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").exists());
+    }
+
+    private String sign(String payload) throws Exception {
+        Mac mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec("test-webhook-secret".getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+        return "sha256=" + HexFormat.of().formatHex(mac.doFinal(payload.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    @Test
+    void webhookTriggersReviewWithDryRunWritebackAndDeliveryIdempotency() throws Exception {
+        String diff = """
+                diff --git a/src/Hook.java b/src/Hook.java
+                --- a/src/Hook.java
+                +++ b/src/Hook.java
+                @@ -1 +1,2 @@
+                 class Hook {}
+                +// FIXME: handle errors
+                """;
+        when(gitHubClient.fetch(any(PullRequestRef.class))).thenReturn(new GitHubPullRequest(
+                "octo/hooked", 43, "https://github.com/octo/hooked/pull/43",
+                "Hooked PR", "open", "hookhead123", "hookbase456", diff));
+
+        String payload = "{\"action\":\"opened\",\"repository\":{\"full_name\":\"octo/hooked\"},"
+                + "\"pull_request\":{\"number\":43,\"draft\":false}}";
+        String deliveryId = UUID.randomUUID().toString();
+
+        MvcResult accepted = mockMvc.perform(post("/api/webhooks/github")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("X-GitHub-Event", "pull_request")
+                        .header("X-GitHub-Delivery", deliveryId)
+                        .header("X-Hub-Signature-256", sign(payload))
+                        .content(payload))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.status").value("accepted"))
+                .andReturn();
+        String jobId = objectMapper.readTree(accepted.getResponse().getContentAsString())
+                .get("jobId").asText();
+
+        JsonNode job = awaitCompleted(jobId);
+        assertThat(job.get("status").asText()).isEqualTo("COMPLETED");
+        assertThat(job.get("writebackStatus").asText()).isEqualTo("DRY_RUN");
+        assertThat(job.get("commentPreview").asText()).contains("ReviewPilot report");
+        assertThat(job.get("commentPreview").asText()).contains("FIXME");
+
+        mockMvc.perform(post("/api/webhooks/github")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("X-GitHub-Event", "pull_request")
+                        .header("X-GitHub-Delivery", deliveryId)
+                        .header("X-Hub-Signature-256", sign(payload))
+                        .content(payload))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.status").value("duplicate"))
+                .andExpect(jsonPath("$.jobId").value(jobId));
+
+        mockMvc.perform(post("/api/reviews/" + jobId + "/writeback"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.writebackStatus").value("DRY_RUN"));
+    }
+
+    @Test
+    void webhookRejectsInvalidSignatureAndIgnoresOtherActions() throws Exception {
+        String payload = "{\"action\":\"closed\",\"repository\":{\"full_name\":\"octo/hooked\"},"
+                + "\"pull_request\":{\"number\":44,\"draft\":false}}";
+
+        mockMvc.perform(post("/api/webhooks/github")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("X-GitHub-Event", "pull_request")
+                        .header("X-GitHub-Delivery", UUID.randomUUID().toString())
+                        .header("X-Hub-Signature-256", "sha256=deadbeef")
+                        .content(payload))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(post("/api/webhooks/github")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("X-GitHub-Event", "pull_request")
+                        .header("X-GitHub-Delivery", UUID.randomUUID().toString())
+                        .header("X-Hub-Signature-256", sign(payload))
+                        .content(payload))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.status").value("ignored"));
     }
 
     @Test
