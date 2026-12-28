@@ -38,6 +38,23 @@ public class ReviewJob {
     @Column(length = 2000)
     private String errorMessage;
 
+    @Column(length = 256)
+    private String repositoryFullName;
+
+    private Integer pullRequestNumber;
+
+    @Column(length = 512)
+    private String pullRequestUrl;
+
+    @Column(length = 512)
+    private String pullRequestTitle;
+
+    @Column(length = 64)
+    private String headSha;
+
+    @Column(length = 64)
+    private String baseSha;
+
     @Column(nullable = false)
     private Instant createdAt;
 
@@ -59,6 +76,21 @@ public class ReviewJob {
         this.status = JobStatus.PENDING;
         this.createdAt = Instant.now();
         this.updatedAt = this.createdAt;
+    }
+
+    public static ReviewJob githubPullRequest(String repositoryFullName, int pullRequestNumber,
+                                              String pullRequestUrl, String pullRequestTitle,
+                                              String headSha, String baseSha,
+                                              String diffHash, String diffText) {
+        ReviewJob job = new ReviewJob(SourceType.GITHUB_PR,
+                repositoryFullName + "#" + pullRequestNumber, diffHash, diffText);
+        job.repositoryFullName = repositoryFullName;
+        job.pullRequestNumber = pullRequestNumber;
+        job.pullRequestUrl = pullRequestUrl;
+        job.pullRequestTitle = pullRequestTitle;
+        job.headSha = headSha;
+        job.baseSha = baseSha;
+        return job;
     }
 
     public void markRunning() {
@@ -122,6 +154,30 @@ public class ReviewJob {
 
     public String getErrorMessage() {
         return errorMessage;
+    }
+
+    public String getRepositoryFullName() {
+        return repositoryFullName;
+    }
+
+    public Integer getPullRequestNumber() {
+        return pullRequestNumber;
+    }
+
+    public String getPullRequestUrl() {
+        return pullRequestUrl;
+    }
+
+    public String getPullRequestTitle() {
+        return pullRequestTitle;
+    }
+
+    public String getHeadSha() {
+        return headSha;
+    }
+
+    public String getBaseSha() {
+        return baseSha;
     }
 
     public Instant getCreatedAt() {

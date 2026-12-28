@@ -37,3 +37,8 @@ reviewpilot:
     max-findings: ${LLM_MAX_FINDINGS:20}
     max-retries: ${LLM_MAX_RETRIES:2}
     retry-backoff-ms: ${LLM_RETRY_BACKOFF_MS:500}
+  github:
+    api-base-url: ${GITHUB_API_BASE_URL:https://api.github.com}
+    token: ${GITHUB_TOKEN:}
+    timeout-ms: ${GITHUB_TIMEOUT_MS:30000}
+    max-diff-bytes: ${GITHUB_MAX_DIFF_BYTES:2000000}

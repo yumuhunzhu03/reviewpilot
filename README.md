@@ -6,7 +6,7 @@ The goal is not to replace GitHub Copilot code review or human reviewers. Review
 
 ## Status
 
-Day 1 foundation, the Day 2 deterministic rule engine, and the Day 3 LLM reviewer are in place:
+Day 1 foundation, the Day 2 deterministic rule engine, the Day 3 LLM reviewer, and Day 4 GitHub PR ingestion are in place:
 
 - Spring Boot 3.3 / Java 21 backend skeleton
 - Review job state machine (`PENDING -> RUNNING -> COMPLETED/FAILED`)
@@ -20,7 +20,7 @@ Day 1 foundation, the Day 2 deterministic rule engine, and the Day 3 LLM reviewe
 - Minimal web page for submitting a diff and inspecting findings
 - Actuator health endpoint
 
-Next milestones are GitHub PR ingestion and webhook write-back, and the seeded-defect evaluation benchmark.
+Next milestones are webhook write-back and the seeded-defect evaluation benchmark.
 
 ## Run locally
 
@@ -34,6 +34,12 @@ mvn spring-boot:run -Dspring-boot.run.profiles=dev
 To enable the LLM reviewer, set `LLM_API_KEY` in your environment before starting (never commit it). Without a key, only the deterministic rules run.
 
 Then open <http://localhost:8080> and paste a unified diff, or call the API:
+
+```bash
+curl -X POST http://localhost:8080/api/reviews/github-pr \
+  -H 'Content-Type: application/json' \
+  -d '{"pullRequestUrl":"https://github.com/owner/repo/pull/123"}'
+```
 
 ```bash
 curl -X POST http://localhost:8080/api/reviews/local-diff \

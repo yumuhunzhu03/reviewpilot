@@ -1,6 +1,8 @@
 package com.yumu.reviewpilot.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -8,11 +10,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.yumu.reviewpilot.github.GitHubPullRequest;
+import com.yumu.reviewpilot.github.GitHubPullRequestClient;
+import com.yumu.reviewpilot.github.PullRequestRef;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -35,6 +41,9 @@ class ReviewControllerTest {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @MockBean
+    private GitHubPullRequestClient gitHubClient;
 
     @Test
     void submitsDiffAndCompletesParsing() throws Exception {
@@ -68,6 +77,54 @@ class ReviewControllerTest {
         assertThat(job.get("findings").toString()).doesNotContain("sk-live-1234567890abcdef");
         assertThat(job.get("findingCounts").get("CRITICAL").asLong()).isEqualTo(1);
         assertThat(job.get("llm").get("status").asText()).isEqualTo("SKIPPED");
+    }
+
+    @Test
+    void submitsGitHubPullRequestAndIsIdempotentPerHeadSha() throws Exception {
+        String diff = """
+                diff --git a/src/Pr.java b/src/Pr.java
+                --- a/src/Pr.java
+                +++ b/src/Pr.java
+                @@ -1 +1,2 @@
+                 class Pr {}
+                +// TODO: finish this
+                """;
+        when(gitHubClient.fetch(any(PullRequestRef.class))).thenReturn(new GitHubPullRequest(
+                "octo/demo", 42, "https://github.com/octo/demo/pull/42",
+                "Demo PR", "open", "headsha123", "basesha456", diff));
+
+        String body = objectMapper.writeValueAsString(
+                Map.of("pullRequestUrl", "https://github.com/octo/demo/pull/42"));
+        MvcResult first = mockMvc.perform(post("/api/reviews/github-pr")
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String id = objectMapper.readTree(first.getResponse().getContentAsString()).get("id").asText();
+
+        JsonNode job = awaitCompleted(id);
+        assertThat(job.get("status").asText()).isEqualTo("COMPLETED");
+        assertThat(job.get("sourceType").asText()).isEqualTo("GITHUB_PR");
+        assertThat(job.get("repositoryFullName").asText()).isEqualTo("octo/demo");
+        assertThat(job.get("pullRequestNumber").asInt()).isEqualTo(42);
+        assertThat(job.get("headSha").asText()).isEqualTo("headsha123");
+        assertThat(job.get("findings").toString()).contains("todo-residue");
+
+        MvcResult second = mockMvc.perform(post("/api/reviews/github-pr")
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String secondId = objectMapper.readTree(second.getResponse().getContentAsString()).get("id").asText();
+        assertThat(secondId).isEqualTo(id);
+    }
+
+    @Test
+    void rejectsInvalidPullRequestUrl() throws Exception {
+        String body = objectMapper.writeValueAsString(
+                Map.of("pullRequestUrl", "https://example.com/o/r/pull/1"));
+        mockMvc.perform(post("/api/reviews/github-pr")
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").exists());
     }
 
     @Test

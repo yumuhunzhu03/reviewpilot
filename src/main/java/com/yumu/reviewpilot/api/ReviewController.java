@@ -34,6 +34,13 @@ public class ReviewController {
         return ReviewJobResponse.from(job, service.getFiles(job.getId()), service.getFindings(job.getId()), service.getLlmCallLog(job.getId()));
     }
 
+    @PostMapping("/github-pr")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ReviewJobResponse submitGitHubPullRequest(@Valid @RequestBody CreateGitHubPrReviewRequest request) {
+        ReviewJob job = service.submitGitHubPullRequest(request.pullRequestUrl());
+        return ReviewJobResponse.from(job, service.getFiles(job.getId()), service.getFindings(job.getId()), service.getLlmCallLog(job.getId()));
+    }
+
     @GetMapping("/{id}")
     public ReviewJobResponse getJob(@PathVariable UUID id) {
         ReviewJob job = service.getJob(id);

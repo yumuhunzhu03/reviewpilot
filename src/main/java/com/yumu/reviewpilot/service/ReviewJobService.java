@@ -6,6 +6,9 @@ import com.yumu.reviewpilot.domain.LlmCallLog;
 import com.yumu.reviewpilot.domain.ReviewFile;
 import com.yumu.reviewpilot.domain.ReviewJob;
 import com.yumu.reviewpilot.domain.SourceType;
+import com.yumu.reviewpilot.github.GitHubPullRequest;
+import com.yumu.reviewpilot.github.GitHubPullRequestClient;
+import com.yumu.reviewpilot.github.PullRequestRef;
 import com.yumu.reviewpilot.repository.FindingRepository;
 import com.yumu.reviewpilot.repository.LlmCallLogRepository;
 import com.yumu.reviewpilot.repository.ReviewFileRepository;
@@ -31,17 +34,20 @@ public class ReviewJobService {
     private final ReviewFileRepository fileRepository;
     private final FindingRepository findingRepository;
     private final LlmCallLogRepository llmCallLogRepository;
+    private final GitHubPullRequestClient gitHubClient;
     private final ReviewJobProcessor processor;
 
     public ReviewJobService(ReviewJobRepository jobRepository,
                             ReviewFileRepository fileRepository,
                             FindingRepository findingRepository,
                             LlmCallLogRepository llmCallLogRepository,
+                            GitHubPullRequestClient gitHubClient,
                             ReviewJobProcessor processor) {
         this.jobRepository = jobRepository;
         this.fileRepository = fileRepository;
         this.findingRepository = findingRepository;
         this.llmCallLogRepository = llmCallLogRepository;
+        this.gitHubClient = gitHubClient;
         this.processor = processor;
     }
 
@@ -64,6 +70,45 @@ public class ReviewJobService {
                     processAfterCommit(saved.getId());
                     return saved;
                 });
+    }
+
+    /**
+     * Fetches a GitHub PR diff and creates a review job for its current
+     * head commit. Re-submitting the same PR at the same head SHA returns
+     * the existing job; a new commit creates a new review.
+     */
+    public ReviewJob submitGitHubPullRequest(String pullRequestUrl) {
+        PullRequestRef ref = PullRequestRef.parse(pullRequestUrl);
+        GitHubPullRequest pr = gitHubClient.fetch(ref);
+
+        if (pr.headSha() != null && !pr.headSha().isBlank()) {
+            var existing = jobRepository
+                    .findFirstByRepositoryFullNameAndPullRequestNumberAndHeadShaOrderByCreatedAtDesc(
+                            pr.repositoryFullName(), pr.number(), pr.headSha());
+            if (existing.isPresent()) {
+                return reuseOrRetry(existing.get());
+            }
+        }
+        String hash = sha256(pr.diffText() + "\n" + pr.headSha());
+        return jobRepository.findByDiffHash(hash)
+                .map(this::reuseOrRetry)
+                .orElseGet(() -> {
+                    ReviewJob saved = jobRepository.save(ReviewJob.githubPullRequest(
+                            pr.repositoryFullName(), pr.number(), pr.url(), pr.title(),
+                            pr.headSha(), pr.baseSha(), hash, pr.diffText()));
+                    processor.processAsync(saved.getId());
+                    return saved;
+                });
+    }
+
+    private ReviewJob reuseOrRetry(ReviewJob existing) {
+        if (existing.getStatus() == JobStatus.FAILED) {
+            existing.resetForRetry();
+            ReviewJob saved = jobRepository.save(existing);
+            processor.processAsync(saved.getId());
+            return saved;
+        }
+        return existing;
     }
 
     private void processAfterCommit(UUID jobId) {

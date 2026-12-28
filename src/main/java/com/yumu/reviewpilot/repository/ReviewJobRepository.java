@@ -8,4 +8,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
 
     Optional<ReviewJob> findByDiffHash(String diffHash);
+
+    Optional<ReviewJob> findFirstByRepositoryFullNameAndPullRequestNumberAndHeadShaOrderByCreatedAtDesc(
+            String repositoryFullName, Integer pullRequestNumber, String headSha);
 }
