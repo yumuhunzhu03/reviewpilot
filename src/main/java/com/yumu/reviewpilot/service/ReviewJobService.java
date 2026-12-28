@@ -2,10 +2,12 @@ package com.yumu.reviewpilot.service;
 
 import com.yumu.reviewpilot.domain.Finding;
 import com.yumu.reviewpilot.domain.JobStatus;
+import com.yumu.reviewpilot.domain.LlmCallLog;
 import com.yumu.reviewpilot.domain.ReviewFile;
 import com.yumu.reviewpilot.domain.ReviewJob;
 import com.yumu.reviewpilot.domain.SourceType;
 import com.yumu.reviewpilot.repository.FindingRepository;
+import com.yumu.reviewpilot.repository.LlmCallLogRepository;
 import com.yumu.reviewpilot.repository.ReviewFileRepository;
 import com.yumu.reviewpilot.repository.ReviewJobRepository;
 import java.nio.charset.StandardCharsets;
@@ -28,15 +30,18 @@ public class ReviewJobService {
     private final ReviewJobRepository jobRepository;
     private final ReviewFileRepository fileRepository;
     private final FindingRepository findingRepository;
+    private final LlmCallLogRepository llmCallLogRepository;
     private final ReviewJobProcessor processor;
 
     public ReviewJobService(ReviewJobRepository jobRepository,
                             ReviewFileRepository fileRepository,
                             FindingRepository findingRepository,
+                            LlmCallLogRepository llmCallLogRepository,
                             ReviewJobProcessor processor) {
         this.jobRepository = jobRepository;
         this.fileRepository = fileRepository;
         this.findingRepository = findingRepository;
+        this.llmCallLogRepository = llmCallLogRepository;
         this.processor = processor;
     }
 
@@ -94,6 +99,11 @@ public class ReviewJobService {
                         .thenComparing(f -> f.getLineNumber() == null ? Integer.MAX_VALUE : f.getLineNumber())
                         .thenComparing(Finding::getRuleId))
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public LlmCallLog getLlmCallLog(UUID jobId) {
+        return llmCallLogRepository.findFirstByJobIdOrderByCreatedAtDesc(jobId).orElse(null);
     }
 
     @Transactional(readOnly = true)

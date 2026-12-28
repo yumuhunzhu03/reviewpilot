@@ -6,7 +6,7 @@ The goal is not to replace GitHub Copilot code review or human reviewers. Review
 
 ## Status
 
-Day 1 foundation and the Day 2 deterministic rule engine are in place:
+Day 1 foundation, the Day 2 deterministic rule engine, and the Day 3 LLM reviewer are in place:
 
 - Spring Boot 3.3 / Java 21 backend skeleton
 - Review job state machine (`PENDING -> RUNNING -> COMPLETED/FAILED`)
@@ -15,10 +15,12 @@ Day 1 foundation and the Day 2 deterministic rule engine are in place:
 - MySQL schema managed by Flyway, H2 for local demos and tests
 - Deterministic rule engine with six rules: secret leakage (evidence redacted), large/binary changes, missing tests, swallowed exceptions, TODO residue, and debug output
 - Findings persisted with severity, file/line, evidence, and suggestions, sorted by severity in the report
+- LLM reviewer (OpenAI-compatible, DeepSeek by default): structured JSON findings, every finding validated against the parsed diff so hallucinated files/lines are dropped, merged with rule findings without duplicating a line
+- LLM call log per job: status, model, prompt version, token usage, latency, attempts, dropped findings; no API key means the LLM stage is skipped and rules still run, and LLM failures degrade to rules-only instead of failing the job
 - Minimal web page for submitting a diff and inspecting findings
 - Actuator health endpoint
 
-Next milestones are the LLM reviewer with structured-output validation, GitHub PR ingestion and webhook write-back, and the seeded-defect evaluation benchmark.
+Next milestones are GitHub PR ingestion and webhook write-back, and the seeded-defect evaluation benchmark.
 
 ## Run locally
 
@@ -28,6 +30,8 @@ Requirements: Java 21 and Maven 3.9+.
 mvn test
 mvn spring-boot:run -Dspring-boot.run.profiles=dev
 ```
+
+To enable the LLM reviewer, set `LLM_API_KEY` in your environment before starting (never commit it). Without a key, only the deterministic rules run.
 
 Then open <http://localhost:8080> and paste a unified diff, or call the API:
 
@@ -53,9 +57,8 @@ This starts MySQL and the application on <http://localhost:8080>.
 
 ## Roadmap
 
-1. LLM reviewer: structured findings, diff line validation, deduplication, severity ranking, token and latency logging.
-2. GitHub integration: PR diff ingestion, HMAC-verified webhooks, idempotent jobs, dry-run and comment write-back.
-3. Evaluation: 30 seeded-defect diffs, rules-only vs LLM-only vs hybrid precision/recall and cost comparison.
+1. GitHub integration: PR diff ingestion, HMAC-verified webhooks, idempotent jobs, dry-run and comment write-back.
+2. Evaluation: 30 seeded-defect diffs, rules-only vs LLM-only vs hybrid precision/recall and cost comparison.
 
 ## License
 

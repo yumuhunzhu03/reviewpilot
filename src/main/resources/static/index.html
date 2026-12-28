@@ -20,7 +20,7 @@
 </head>
 <body>
   <h1>ReviewPilot</h1>
-  <p>Paste a unified diff. Deterministic rules check for secrets, large changes, missing tests, swallowed exceptions, TODO residue, and debug output.</p>
+  <p>Paste a unified diff. Deterministic rules plus an optional LLM reviewer (set LLM_API_KEY to enable) check the change; LLM findings are validated against the diff before they are shown.</p>
   <textarea id="diff" placeholder="diff --git a/A.java b/A.java&#10;--- a/A.java&#10;+++ b/A.java&#10;@@ -1 +1 @@&#10;-class A {}&#10;+class A { int x; }"></textarea>
   <br>
   <button id="submit">Submit diff</button>
@@ -45,14 +45,16 @@
       result.textContent = JSON.stringify(data, null, 2);
       const counts = data.findingCounts || {};
       const countText = Object.entries(counts).map(([k, v]) => `${k}: ${v}`).join(', ');
-      summary.textContent = `Status: ${data.status}` + (countText ? ` · ${countText}` : '');
+      const llm = data.llm ? ` · LLM: ${data.llm.status}` +
+        (data.llm.promptTokens != null ? ` (${data.llm.promptTokens}+${data.llm.completionTokens} tokens)` : '') : '';
+      summary.textContent = `Status: ${data.status}` + (countText ? ` · ${countText}` : '') + llm;
       const items = data.findings || [];
       findings.innerHTML = items.length === 0
         ? '<p>No findings.</p>'
         : items.map(f => `
           <article class="finding ${escapeHtml(f.severity)}">
             <strong>${escapeHtml(f.severity)} · ${escapeHtml(f.title)}</strong>
-            <div class="meta">${escapeHtml(f.ruleId)} · ${escapeHtml(f.filePath || '')}${f.lineNumber ? ':' + f.lineNumber : ''}</div>
+            <div class="meta">${escapeHtml(f.source)} · ${escapeHtml(f.ruleId)} · ${escapeHtml(f.filePath || '')}${f.lineNumber ? ':' + f.lineNumber : ''}</div>
             <p>${escapeHtml(f.message)}</p>
             ${f.evidence ? `<p><code>${escapeHtml(f.evidence)}</code></p>` : ''}
             ${f.suggestion ? `<p>${escapeHtml(f.suggestion)}</p>` : ''}

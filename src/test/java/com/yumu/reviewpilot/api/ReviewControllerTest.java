@@ -67,6 +67,7 @@ class ReviewControllerTest {
         assertThat(job.get("findings").toString()).contains("todo-residue");
         assertThat(job.get("findings").toString()).doesNotContain("sk-live-1234567890abcdef");
         assertThat(job.get("findingCounts").get("CRITICAL").asLong()).isEqualTo(1);
+        assertThat(job.get("llm").get("status").asText()).isEqualTo("SKIPPED");
     }
 
     @Test

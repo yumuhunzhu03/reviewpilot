@@ -31,13 +31,13 @@ public class ReviewController {
     @ResponseStatus(HttpStatus.CREATED)
     public ReviewJobResponse submitLocalDiff(@Valid @RequestBody CreateLocalDiffReviewRequest request) {
         ReviewJob job = service.submitLocalDiff(request.sourceRef(), request.diffText());
-        return ReviewJobResponse.from(job, service.getFiles(job.getId()), service.getFindings(job.getId()));
+        return ReviewJobResponse.from(job, service.getFiles(job.getId()), service.getFindings(job.getId()), service.getLlmCallLog(job.getId()));
     }
 
     @GetMapping("/{id}")
     public ReviewJobResponse getJob(@PathVariable UUID id) {
         ReviewJob job = service.getJob(id);
-        return ReviewJobResponse.from(job, service.getFiles(id), service.getFindings(id));
+        return ReviewJobResponse.from(job, service.getFiles(id), service.getFindings(id), service.getLlmCallLog(id));
     }
 
     @GetMapping

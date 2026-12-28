@@ -2,6 +2,7 @@ package com.yumu.reviewpilot.api;
 
 import com.yumu.reviewpilot.domain.Finding;
 import com.yumu.reviewpilot.domain.JobStatus;
+import com.yumu.reviewpilot.domain.LlmCallLog;
 import com.yumu.reviewpilot.domain.ReviewFile;
 import com.yumu.reviewpilot.domain.ReviewJob;
 import com.yumu.reviewpilot.domain.Severity;
@@ -22,9 +23,10 @@ public record ReviewJobResponse(
         Instant updatedAt,
         List<ReviewFileResponse> files,
         List<FindingResponse> findings,
-        Map<Severity, Long> findingCounts
+        Map<Severity, Long> findingCounts,
+        LlmCallResponse llm
 ) {
-    static ReviewJobResponse from(ReviewJob job, List<ReviewFile> files, List<Finding> findings) {
+    static ReviewJobResponse from(ReviewJob job, List<ReviewFile> files, List<Finding> findings, LlmCallLog llmCallLog) {
         return new ReviewJobResponse(
                 job.getId(),
                 job.getSourceType(),
@@ -35,10 +37,11 @@ public record ReviewJobResponse(
                 job.getUpdatedAt(),
                 files.stream().map(ReviewFileResponse::from).toList(),
                 findings.stream().map(FindingResponse::from).toList(),
-                findings.stream().collect(Collectors.groupingBy(Finding::getSeverity, Collectors.counting())));
+                findings.stream().collect(Collectors.groupingBy(Finding::getSeverity, Collectors.counting())),
+                LlmCallResponse.from(llmCallLog));
     }
 
     static ReviewJobResponse summary(ReviewJob job) {
-        return from(job, List.of(), List.of());
+        return from(job, List.of(), List.of(), null);
     }
 }
