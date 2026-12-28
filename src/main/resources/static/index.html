@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ReviewPilot</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 920px; padding: 0 1rem; }
+    textarea { width: 100%; min-height: 260px; font-family: ui-monospace, monospace; }
+    button { margin-top: 1rem; padding: .6rem 1rem; }
+    pre { background: #111; color: #eee; padding: 1rem; overflow: auto; }
+  </style>
+</head>
+<body>
+  <h1>ReviewPilot</h1>
+  <p>Paste a unified diff. Day 1 parses files, hunks, and line numbers; rule and LLM review arrive in the next milestones.</p>
+  <textarea id="diff" placeholder="diff --git a/A.java b/A.java&#10;--- a/A.java&#10;+++ b/A.java&#10;@@ -1 +1 @@&#10;-class A {}&#10;+class A { int x; }"></textarea>
+  <br>
+  <button id="submit">Submit diff</button>
+  <pre id="result">No job submitted yet.</pre>
+  <script>
+    const result = document.getElementById('result');
+    async function poll(id) {
+      for (let i = 0; i < 30; i++) {
+        const response = await fetch(`/api/reviews/${id}`);
+        const data = await response.json();
+        result.textContent = JSON.stringify(data, null, 2);
+        if (data.status === 'COMPLETED' || data.status === 'FAILED') return;
+        await new Promise(resolve => setTimeout(resolve, 500));
+      }
+    }
+    document.getElementById('submit').addEventListener('click', async () => {
+      const diffText = document.getElementById('diff').value;
+      const response = await fetch('/api/reviews/local-diff', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({sourceRef: 'web-ui', diffText})
+      });
+      const data = await response.json();
+      result.textContent = JSON.stringify(data, null, 2);
+      if (data.id) await poll(data.id);
+    });
+  </script>
+</body>
+</html>

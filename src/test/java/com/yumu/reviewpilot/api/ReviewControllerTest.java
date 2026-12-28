@@ -1,0 +1,97 @@
+package com.yumu.reviewpilot.api;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+class ReviewControllerTest {
+
+    private static final String DIFF = """
+            diff --git a/src/A.java b/src/A.java
+            --- a/src/A.java
+            +++ b/src/A.java
+            @@ -1 +1 @@
+            -class A {}
+            +class A { int x; }
+            """;
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @Test
+    void submitsDiffAndCompletesParsing() throws Exception {
+        String id = submit(DIFF);
+
+        JsonNode job = awaitCompleted(id);
+        assertThat(job.get("status").asText()).isEqualTo("COMPLETED");
+        assertThat(job.get("files")).hasSize(1);
+        assertThat(job.get("files").get(0).get("newPath").asText()).isEqualTo("src/A.java");
+        assertThat(job.get("files").get(0).get("additions").asInt()).isEqualTo(1);
+    }
+
+    @Test
+    void duplicateDiffReturnsSameJob() throws Exception {
+        String first = submit(DIFF);
+        String second = submit(DIFF);
+
+        assertThat(second).isEqualTo(first);
+    }
+
+    @Test
+    void rejectsBlankDiff() throws Exception {
+        mockMvc.perform(post("/api/reviews/local-diff")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("diffText", " "))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").exists());
+    }
+
+    @Test
+    void returnsNotFoundForUnknownJob() throws Exception {
+        mockMvc.perform(get("/api/reviews/00000000-0000-0000-0000-000000000001"))
+                .andExpect(status().isNotFound());
+    }
+
+    private String submit(String diff) throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/reviews/local-diff")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                Map.of("sourceRef", "test", "diffText", diff))))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asText();
+    }
+
+    private JsonNode awaitCompleted(String id) throws Exception {
+        for (int i = 0; i < 50; i++) {
+            MvcResult result = mockMvc.perform(get("/api/reviews/" + id))
+                    .andExpect(status().isOk())
+                    .andReturn();
+            JsonNode job = objectMapper.readTree(result.getResponse().getContentAsString());
+            String status = job.get("status").asText();
+            if (status.equals("COMPLETED") || status.equals("FAILED")) {
+                return job;
+            }
+            Thread.sleep(100);
+        }
+        throw new AssertionError("Job did not finish in time");
+    }
+}
