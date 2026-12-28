@@ -1,12 +1,16 @@
 package com.yumu.reviewpilot.api;
 
+import com.yumu.reviewpilot.domain.Finding;
 import com.yumu.reviewpilot.domain.JobStatus;
 import com.yumu.reviewpilot.domain.ReviewFile;
 import com.yumu.reviewpilot.domain.ReviewJob;
+import com.yumu.reviewpilot.domain.Severity;
 import com.yumu.reviewpilot.domain.SourceType;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 public record ReviewJobResponse(
         UUID id,
@@ -16,9 +20,11 @@ public record ReviewJobResponse(
         String errorMessage,
         Instant createdAt,
         Instant updatedAt,
-        List<ReviewFileResponse> files
+        List<ReviewFileResponse> files,
+        List<FindingResponse> findings,
+        Map<Severity, Long> findingCounts
 ) {
-    static ReviewJobResponse from(ReviewJob job, List<ReviewFile> files) {
+    static ReviewJobResponse from(ReviewJob job, List<ReviewFile> files, List<Finding> findings) {
         return new ReviewJobResponse(
                 job.getId(),
                 job.getSourceType(),
@@ -27,10 +33,12 @@ public record ReviewJobResponse(
                 job.getErrorMessage(),
                 job.getCreatedAt(),
                 job.getUpdatedAt(),
-                files.stream().map(ReviewFileResponse::from).toList());
+                files.stream().map(ReviewFileResponse::from).toList(),
+                findings.stream().map(FindingResponse::from).toList(),
+                findings.stream().collect(Collectors.groupingBy(Finding::getSeverity, Collectors.counting())));
     }
 
     static ReviewJobResponse summary(ReviewJob job) {
-        return from(job, List.of());
+        return from(job, List.of(), List.of());
     }
 }

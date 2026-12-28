@@ -2,10 +2,14 @@ package com.yumu.reviewpilot.service;
 
 import com.yumu.reviewpilot.diff.DiffParser;
 import com.yumu.reviewpilot.diff.ParsedDiff;
+import com.yumu.reviewpilot.domain.Finding;
+import com.yumu.reviewpilot.domain.FindingSource;
 import com.yumu.reviewpilot.domain.ReviewFile;
 import com.yumu.reviewpilot.domain.ReviewJob;
+import com.yumu.reviewpilot.repository.FindingRepository;
 import com.yumu.reviewpilot.repository.ReviewFileRepository;
 import com.yumu.reviewpilot.repository.ReviewJobRepository;
+import com.yumu.reviewpilot.rule.RuleEngine;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,14 +24,20 @@ public class ReviewJobProcessor {
 
     private final ReviewJobRepository jobRepository;
     private final ReviewFileRepository fileRepository;
+    private final FindingRepository findingRepository;
     private final DiffParser diffParser;
+    private final RuleEngine ruleEngine;
 
     public ReviewJobProcessor(ReviewJobRepository jobRepository,
                               ReviewFileRepository fileRepository,
-                              DiffParser diffParser) {
+                              FindingRepository findingRepository,
+                              DiffParser diffParser,
+                              RuleEngine ruleEngine) {
         this.jobRepository = jobRepository;
         this.fileRepository = fileRepository;
+        this.findingRepository = findingRepository;
         this.diffParser = diffParser;
+        this.ruleEngine = ruleEngine;
     }
 
     @Async("reviewTaskExecutor")
@@ -56,6 +66,21 @@ public class ReviewJobProcessor {
                             file.deletions(),
                             file.hunks().size(),
                             file.binary()))
+                    .toList());
+
+            findingRepository.deleteByJobId(jobId);
+            findingRepository.saveAll(ruleEngine.review(parsed).stream()
+                    .map(draft -> new Finding(
+                            job,
+                            draft.ruleId(),
+                            FindingSource.RULE,
+                            draft.severity(),
+                            draft.filePath(),
+                            draft.lineNumber(),
+                            draft.title(),
+                            draft.message(),
+                            draft.evidence(),
+                            draft.suggestion()))
                     .toList());
 
             job.markCompleted();

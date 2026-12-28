@@ -1,9 +1,11 @@
 package com.yumu.reviewpilot.service;
 
+import com.yumu.reviewpilot.domain.Finding;
 import com.yumu.reviewpilot.domain.JobStatus;
 import com.yumu.reviewpilot.domain.ReviewFile;
 import com.yumu.reviewpilot.domain.ReviewJob;
 import com.yumu.reviewpilot.domain.SourceType;
+import com.yumu.reviewpilot.repository.FindingRepository;
 import com.yumu.reviewpilot.repository.ReviewFileRepository;
 import com.yumu.reviewpilot.repository.ReviewJobRepository;
 import java.nio.charset.StandardCharsets;
@@ -11,6 +13,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Comparator;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -24,13 +27,16 @@ public class ReviewJobService {
 
     private final ReviewJobRepository jobRepository;
     private final ReviewFileRepository fileRepository;
+    private final FindingRepository findingRepository;
     private final ReviewJobProcessor processor;
 
     public ReviewJobService(ReviewJobRepository jobRepository,
                             ReviewFileRepository fileRepository,
+                            FindingRepository findingRepository,
                             ReviewJobProcessor processor) {
         this.jobRepository = jobRepository;
         this.fileRepository = fileRepository;
+        this.findingRepository = findingRepository;
         this.processor = processor;
     }
 
@@ -77,6 +83,17 @@ public class ReviewJobService {
     @Transactional(readOnly = true)
     public List<ReviewFile> getFiles(UUID jobId) {
         return fileRepository.findByJobIdOrderByNewPathAscOldPathAsc(jobId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Finding> getFindings(UUID jobId) {
+        return findingRepository.findByJobId(jobId).stream()
+                .sorted(Comparator
+                        .comparingInt((Finding f) -> f.getSeverity().rank()).reversed()
+                        .thenComparing(f -> f.getFilePath() == null ? "" : f.getFilePath())
+                        .thenComparing(f -> f.getLineNumber() == null ? Integer.MAX_VALUE : f.getLineNumber())
+                        .thenComparing(Finding::getRuleId))
+                .toList();
     }
 
     @Transactional(readOnly = true)

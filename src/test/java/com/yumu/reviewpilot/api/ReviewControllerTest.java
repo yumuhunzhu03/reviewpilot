@@ -48,6 +48,28 @@ class ReviewControllerTest {
     }
 
     @Test
+    void reportContainsRuleFindingsWithRedactedEvidence() throws Exception {
+        String diff = """
+                diff --git a/src/App.java b/src/App.java
+                --- a/src/App.java
+                +++ b/src/App.java
+                @@ -1 +1,3 @@
+                 class App {}
+                +String apiKey = "sk-live-1234567890abcdef";
+                +// TODO: remove this
+                """;
+        String id = submit(diff);
+
+        JsonNode job = awaitCompleted(id);
+
+        assertThat(job.get("status").asText()).isEqualTo("COMPLETED");
+        assertThat(job.get("findings").toString()).contains("secret-leak");
+        assertThat(job.get("findings").toString()).contains("todo-residue");
+        assertThat(job.get("findings").toString()).doesNotContain("sk-live-1234567890abcdef");
+        assertThat(job.get("findingCounts").get("CRITICAL").asLong()).isEqualTo(1);
+    }
+
+    @Test
     void duplicateDiffReturnsSameJob() throws Exception {
         String first = submit(DIFF);
         String second = submit(DIFF);

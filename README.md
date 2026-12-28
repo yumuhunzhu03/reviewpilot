@@ -6,17 +6,19 @@ The goal is not to replace GitHub Copilot code review or human reviewers. Review
 
 ## Status
 
-Day 1 foundation is in place:
+Day 1 foundation and the Day 2 deterministic rule engine are in place:
 
 - Spring Boot 3.3 / Java 21 backend skeleton
 - Review job state machine (`PENDING -> RUNNING -> COMPLETED/FAILED`)
 - Unified diff parser with file, hunk, and line-number tracking
 - Idempotent local-diff submission by SHA-256 diff hash
 - MySQL schema managed by Flyway, H2 for local demos and tests
-- Minimal web page for submitting a diff and inspecting parsed files
+- Deterministic rule engine with six rules: secret leakage (evidence redacted), large/binary changes, missing tests, swallowed exceptions, TODO residue, and debug output
+- Findings persisted with severity, file/line, evidence, and suggestions, sorted by severity in the report
+- Minimal web page for submitting a diff and inspecting findings
 - Actuator health endpoint
 
-Next milestones are the deterministic rule engine, LLM reviewer with structured-output validation, GitHub PR ingestion and webhook write-back, and the seeded-defect evaluation benchmark.
+Next milestones are the LLM reviewer with structured-output validation, GitHub PR ingestion and webhook write-back, and the seeded-defect evaluation benchmark.
 
 ## Run locally
 
@@ -51,10 +53,9 @@ This starts MySQL and the application on <http://localhost:8080>.
 
 ## Roadmap
 
-1. Deterministic rules: secret leakage, oversized files, missing tests, swallowed exceptions, TODO residue.
-2. LLM reviewer: structured findings, diff line validation, deduplication, severity ranking, token and latency logging.
-3. GitHub integration: PR diff ingestion, HMAC-verified webhooks, idempotent jobs, dry-run and comment write-back.
-4. Evaluation: 30 seeded-defect diffs, rules-only vs LLM-only vs hybrid precision/recall and cost comparison.
+1. LLM reviewer: structured findings, diff line validation, deduplication, severity ranking, token and latency logging.
+2. GitHub integration: PR diff ingestion, HMAC-verified webhooks, idempotent jobs, dry-run and comment write-back.
+3. Evaluation: 30 seeded-defect diffs, rules-only vs LLM-only vs hybrid precision/recall and cost comparison.
 
 ## License
 
