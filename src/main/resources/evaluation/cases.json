@@ -1,0 +1,359 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "secret-api-key",
+      "category": "security",
+      "title": "Hard-coded API key",
+      "diff": "diff --git a/src/main/java/com/example/ApiClient.java b/src/main/java/com/example/ApiClient.java\n--- a/src/main/java/com/example/ApiClient.java\n+++ b/src/main/java/com/example/ApiClient.java\n@@ -1,2 +1,3 @@\n class ApiClient {\n+  String apiKey = \"{{FAKE_API_KEY}}\";\n }\ndiff --git a/src/test/java/com/example/ApiClientTest.java b/src/test/java/com/example/ApiClientTest.java\n--- a/src/test/java/com/example/ApiClientTest.java\n+++ b/src/test/java/com/example/ApiClientTest.java\n@@ -1,2 +1,3 @@\n class ApiClientTest {\n+  // covers the change\n }\n",
+      "expected": [
+        {
+          "filePath": "src/main/java/com/example/ApiClient.java",
+          "lineNumber": 2,
+          "category": "secret-leak"
+        }
+      ]
+    },
+    {
+      "id": "secret-password",
+      "category": "security",
+      "title": "Hard-coded password",
+      "diff": "diff --git a/src/main/java/com/example/DbConfig.java b/src/main/java/com/example/DbConfig.java\n--- a/src/main/java/com/example/DbConfig.java\n+++ b/src/main/java/com/example/DbConfig.java\n@@ -1,2 +1,3 @@\n class DbConfig {\n+  String password = \"{{FAKE_PASSWORD}}\";\n }\ndiff --git a/src/test/java/com/example/DbConfigTest.java b/src/test/java/com/example/DbConfigTest.java\n--- a/src/test/java/com/example/DbConfigTest.java\n+++ b/src/test/java/com/example/DbConfigTest.java\n@@ -1,2 +1,3 @@\n class DbConfigTest {\n+  // covers the change\n }\n",
+      "expected": [
+        {
+          "filePath": "src/main/java/com/example/DbConfig.java",
+          "lineNumber": 2,
+          "category": "secret-leak"
+        }
+      ]
+    },
+    {
+      "id": "secret-bearer",
+      "category": "security",
+      "title": "Hard-coded bearer token",
+      "diff": "diff --git a/src/main/java/com/example/AuthClient.java b/src/main/java/com/example/AuthClient.java\n--- a/src/main/java/com/example/AuthClient.java\n+++ b/src/main/java/com/example/AuthClient.java\n@@ -1,2 +1,3 @@\n class AuthClient {\n+  String header = \"Bearer {{FAKE_BEARER_TOKEN}}\";\n }\ndiff --git a/src/test/java/com/example/AuthClientTest.java b/src/test/java/com/example/AuthClientTest.java\n--- a/src/test/java/com/example/AuthClientTest.java\n+++ b/src/test/java/com/example/AuthClientTest.java\n@@ -1,2 +1,3 @@\n class AuthClientTest {\n+  // covers the change\n }\n",
+      "expected": [
+        {
+          "filePath": "src/main/java/com/example/AuthClient.java",
+          "lineNumber": 2,
+          "category": "secret-leak"
+        }
+      ]
+    },
+    {
+      "id": "todo-residue",
+      "category": "hygiene",
+      "title": "TODO left in code",
+      "diff": "diff --git a/src/main/java/com/example/OrderService.java b/src/main/java/com/example/OrderService.java\n--- a/src/main/java/com/example/OrderService.java\n+++ b/src/main/java/com/example/OrderService.java\n@@ -1,2 +1,3 @@\n class OrderService {\n+  // TODO: validate the amount before charging\n }\ndiff --git a/src/test/java/com/example/OrderServiceTest.java b/src/test/java/com/example/OrderServiceTest.java\n--- a/src/test/java/com/example/OrderServiceTest.java\n+++ b/src/test/java/com/example/OrderServiceTest.java\n@@ -1,2 +1,3 @@\n class OrderServiceTest {\n+  // covers the change\n }\n",
+      "expected": [
+        {
+          "filePath": "src/main/java/com/example/OrderService.java",
+          "lineNumber": 2,
+          "category": "todo-residue"
+        }
+      ]
+    },
+    {
+      "id": "fixme-residue",
+      "category": "hygiene",
+      "title": "FIXME left in code",
+      "diff": "diff --git a/src/main/java/com/example/PriceCalculator.java b/src/main/java/com/example/PriceCalculator.java\n--- a/src/main/java/com/example/PriceCalculator.java\n+++ b/src/main/java/com/example/PriceCalculator.java\n@@ -1,2 +1,3 @@\n class PriceCalculator {\n+  // FIXME: rounding is wrong for negative amounts\n }\ndiff --git a/src/test/java/com/example/PriceCalculatorTest.java b/src/test/java/com/example/PriceCalculatorTest.java\n--- a/src/test/java/com/example/PriceCalculatorTest.java\n+++ b/src/test/java/com/example/PriceCalculatorTest.java\n@@ -1,2 +1,3 @@\n class PriceCalculatorTest {\n+  // covers the change\n }\n",
+      "expected": [
+        {
+          "filePath": "src/main/java/com/example/PriceCalculator.java",
+          "lineNumber": 2,
+          "category": "todo-residue"
+        }
+      ]
+    },
+    {
+      "id": "debug-system-out",
+      "category": "hygiene",
+      "title": "System.out debug output",
+      "diff": "diff --git a/src/main/java/com/example/ReportJob.java b/src/main/java/com/example/ReportJob.java\n--- a/src/main/java/com/example/ReportJob.java\n+++ b/src/main/java/com/example/ReportJob.java\n@@ -1,2 +1,3 @@\n class ReportJob {\n+  void run() { System.out.println(\"starting report\"); }\n }\ndiff --git a/src/test/java/com/example/ReportJobTest.java b/src/test/java/com/example/ReportJobTest.java\n--- a/src/test/java/com/example/ReportJobTest.java\n+++ b/src/test/java/com/example/ReportJobTest.java\n@@ -1,2 +1,3 @@\n class ReportJobTest {\n+  // covers the change\n }\n",
+      "expected": [
+        {
+          "filePath": "src/main/java/com/example/ReportJob.java",
+          "lineNumber": 2,
+          "category": "debug-code"
+        }
+      ]
+    },
+    {
+      "id": "swallowed-exception",
+      "category": "error-handling",
+      "title": "Empty catch block",
+      "diff": "diff --git a/src/main/java/com/example/FileLoader.java b/src/main/java/com/example/FileLoader.java\n--- a/src/main/java/com/example/FileLoader.java\n+++ b/src/main/java/com/example/FileLoader.java\n@@ -1,3 +1,6 @@\n class FileLoader {\n   void read() { }\n+  void load() {\n+    try { read(); } catch (Exception e) { }\n+  }\n }\ndiff --git a/src/test/java/com/example/FileLoaderTest.java b/src/test/java/com/example/FileLoaderTest.java\n--- a/src/test/java/com/example/FileLoaderTest.java\n+++ b/src/test/java/com/example/FileLoaderTest.java\n@@ -1,2 +1,3 @@\n class FileLoaderTest {\n+  // covers the change\n }\n",
+      "expected": [
+        {
+          "filePath": "src/main/java/com/example/FileLoader.java",
+          "lineNumber": 4,
+          "category": "swallowed-exception"
+        }
+      ]
+    },
+    {
+      "id": "missing-tests",
+      "category": "testing",
+      "title": "Production change without tests",
+      "diff": "diff --git a/src/main/java/com/example/DiscountPolicy.java b/src/main/java/com/example/DiscountPolicy.java\n--- a/src/main/java/com/example/DiscountPolicy.java\n+++ b/src/main/java/com/example/DiscountPolicy.java\n@@ -1,2 +1,3 @@\n class DiscountPolicy {\n+  int discount(int total) { return total / 10; }\n }\n",
+      "expected": [
+        {
+          "filePath": "src/main/java/com/example/DiscountPolicy.java",
+          "lineNumber": null,
+          "category": "missing-tests"
+        }
+      ]
+    },
+    {
+      "id": "debug-console-log",
+      "category": "hygiene",
+      "title": "console.log debug output",
+      "diff": "diff --git a/src/main/resources/static/app.js b/src/main/resources/static/app.js\n--- a/src/main/resources/static/app.js\n+++ b/src/main/resources/static/app.js\n@@ -1,2 +1,3 @@\n function greet(name) {\n+  console.log('hello', name);\n }\ndiff --git a/src/test/java/com/example/AppJsTest.java b/src/test/java/com/example/AppJsTest.java\n--- a/src/test/java/com/example/AppJsTest.java\n+++ b/src/test/java/com/example/AppJsTest.java\n@@ -1,2 +1,3 @@\n class AppJsTest {\n+  // covers the change\n }\n",
+      "expected": [
+        {
+          "filePath": "src/main/resources/static/app.js",
+          "lineNumber": 2,
+          "category": "debug-code"
+        }
+      ]
+    },
+    {
+      "id": "binary-change",
+      "category": "hygiene",
+      "title": "Binary file changed",
+      "diff": "diff --git a/assets/logo.png b/assets/logo.png\nBinary files a/assets/logo.png and b/assets/logo.png differ\ndiff --git a/src/test/java/com/example/AssetsTest.java b/src/test/java/com/example/AssetsTest.java\n--- a/src/test/java/com/example/AssetsTest.java\n+++ b/src/test/java/com/example/AssetsTest.java\n@@ -1,2 +1,3 @@\n class AssetsTest {\n+  // covers the change\n }\n",
+      "expected": [
+        {
+          "filePath": "assets/logo.png",
+          "lineNumber": null,
+          "category": "large-change"
+        }
+      ]
+    },
+    {
+      "id": "secret-github-token",
+      "category": "security",
+      "title": "Hard-coded GitHub token",
+      "diff": "diff --git a/src/main/java/com/example/GitHubClient.java b/src/main/java/com/example/GitHubClient.java\n--- a/src/main/java/com/example/GitHubClient.java\n+++ b/src/main/java/com/example/GitHubClient.java\n@@ -1,2 +1,3 @@\n class GitHubClient {\n+  String token = \"{{FAKE_GITHUB_TOKEN}}\";\n }\ndiff --git a/src/test/java/com/example/GitHubClientTest.java b/src/test/java/com/example/GitHubClientTest.java\n--- a/src/test/java/com/example/GitHubClientTest.java\n+++ b/src/test/java/com/example/GitHubClientTest.java\n@@ -1,2 +1,3 @@\n class GitHubClientTest {\n+  // covers the change\n }\n",
+      "expected": [
+        {
+          "filePath": "src/main/java/com/example/GitHubClient.java",
+          "lineNumber": 2,
+          "category": "secret-leak"
+        }
+      ]
+    },
+    {
+      "id": "debug-print-stacktrace",
+      "category": "error-handling",
+      "title": "printStackTrace in catch",
+      "diff": "diff --git a/src/main/java/com/example/SyncJob.java b/src/main/java/com/example/SyncJob.java\n--- a/src/main/java/com/example/SyncJob.java\n+++ b/src/main/java/com/example/SyncJob.java\n@@ -1,3 +1,6 @@\n class SyncJob {\n   void push() { }\n+  void sync() {\n+    try { push(); } catch (Exception e) { e.printStackTrace(); }\n+  }\n }\ndiff --git a/src/test/java/com/example/SyncJobTest.java b/src/test/java/com/example/SyncJobTest.java\n--- a/src/test/java/com/example/SyncJobTest.java\n+++ b/src/test/java/com/example/SyncJobTest.java\n@@ -1,2 +1,3 @@\n class SyncJobTest {\n+  // covers the change\n }\n",
+      "expected": [
+        {
+          "filePath": "src/main/java/com/example/SyncJob.java",
+          "lineNumber": 4,
+          "category": "debug-code"
+        }
+      ]
+    },
+    {
+      "id": "npe-user",
+      "category": "logic",
+      "title": "Possible NullPointerException",
+      "diff": "diff --git a/src/main/java/com/example/UserService.java b/src/main/java/com/example/UserService.java\n--- a/src/main/java/com/example/UserService.java\n+++ b/src/main/java/com/example/UserService.java\n@@ -1,3 +1,6 @@\n class UserService {\n   record User(String name) { String getName() { return name; } }\n+  String displayName(User user) {\n+    return user.getName().trim();\n+  }\n }\ndiff --git a/src/test/java/com/example/UserServiceTest.java b/src/test/java/com/example/UserServiceTest.java\n--- a/src/test/java/com/example/UserServiceTest.java\n+++ b/src/test/java/com/example/UserServiceTest.java\n@@ -1,2 +1,3 @@\n class UserServiceTest {\n+  // covers the change\n }\n",
+      "expected": [
+        {
+          "filePath": "src/main/java/com/example/UserService.java",
+          "lineNumber": 4,
+          "category": "null-safety"
+        }
+      ]
+    },
+    {
+      "id": "off-by-one",
+      "category": "logic",
+      "title": "Off-by-one loop bound",
+      "diff": "diff --git a/src/main/java/com/example/BatchProcessor.java b/src/main/java/com/example/BatchProcessor.java\n--- a/src/main/java/com/example/BatchProcessor.java\n+++ b/src/main/java/com/example/BatchProcessor.java\n@@ -1,2 +1,7 @@\n class BatchProcessor {\n+  int sum(java.util.List<Integer> values) {\n+    int total = 0;\n+    for (int i = 0; i <= values.size(); i++) { total += values.get(i); }\n+    return total;\n+  }\n }\ndiff --git a/src/test/java/com/example/BatchProcessorTest.java b/src/test/java/com/example/BatchProcessorTest.java\n--- a/src/test/java/com/example/BatchProcessorTest.java\n+++ b/src/test/java/com/example/BatchProcessorTest.java\n@@ -1,2 +1,3 @@\n class BatchProcessorTest {\n+  // covers the change\n }\n",
+      "expected": [
+        {
+          "filePath": "src/main/java/com/example/BatchProcessor.java",
+          "lineNumber": 4,
+          "category": "off-by-one"
+        }
+      ]
+    },
+    {
+      "id": "resource-leak",
+      "category": "resource",
+      "title": "Unclosed stream",
+      "diff": "diff --git a/src/main/java/com/example/ConfigReader.java b/src/main/java/com/example/ConfigReader.java\n--- a/src/main/java/com/example/ConfigReader.java\n+++ b/src/main/java/com/example/ConfigReader.java\n@@ -1,2 +1,6 @@\n class ConfigReader {\n+  String read(String path) throws Exception {\n+    java.io.FileInputStream in = new java.io.FileInputStream(path);\n+    return new String(in.readAllBytes());\n+  }\n }\ndiff --git a/src/test/java/com/example/ConfigReaderTest.java b/src/test/java/com/example/ConfigReaderTest.java\n--- a/src/test/java/com/example/ConfigReaderTest.java\n+++ b/src/test/java/com/example/ConfigReaderTest.java\n@@ -1,2 +1,3 @@\n class ConfigReaderTest {\n+  // covers the change\n }\n",
+      "expected": [
+        {
+          "filePath": "src/main/java/com/example/ConfigReader.java",
+          "lineNumber": 3,
+          "category": "resource-leak"
+        }
+      ]
+    },
+    {
+      "id": "sql-injection",
+      "category": "security",
+      "title": "SQL string concatenation",
+      "diff": "diff --git a/src/main/java/com/example/UserRepository.java b/src/main/java/com/example/UserRepository.java\n--- a/src/main/java/com/example/UserRepository.java\n+++ b/src/main/java/com/example/UserRepository.java\n@@ -1,2 +1,5 @@\n class UserRepository {\n+  String findQuery(String name) {\n+    return \"SELECT * FROM users WHERE name = '\" + name + \"'\";\n+  }\n }\ndiff --git a/src/test/java/com/example/UserRepositoryTest.java b/src/test/java/com/example/UserRepositoryTest.java\n--- a/src/test/java/com/example/UserRepositoryTest.java\n+++ b/src/test/java/com/example/UserRepositoryTest.java\n@@ -1,2 +1,3 @@\n class UserRepositoryTest {\n+  // covers the change\n }\n",
+      "expected": [
+        {
+          "filePath": "src/main/java/com/example/UserRepository.java",
+          "lineNumber": 3,
+          "category": "sql-injection"
+        }
+      ]
+    },
+    {
+      "id": "race-counter",
+      "category": "concurrency",
+      "title": "Unsynchronized shared counter",
+      "diff": "diff --git a/src/main/java/com/example/HitCounter.java b/src/main/java/com/example/HitCounter.java\n--- a/src/main/java/com/example/HitCounter.java\n+++ b/src/main/java/com/example/HitCounter.java\n@@ -1,2 +1,4 @@\n class HitCounter {\n+  private int count;\n+  void hit() { count++; }\n }\ndiff --git a/src/test/java/com/example/HitCounterTest.java b/src/test/java/com/example/HitCounterTest.java\n--- a/src/test/java/com/example/HitCounterTest.java\n+++ b/src/test/java/com/example/HitCounterTest.java\n@@ -1,2 +1,3 @@\n class HitCounterTest {\n+  // covers the change\n }\n",
+      "expected": [
+        {
+          "filePath": "src/main/java/com/example/HitCounter.java",
+          "lineNumber": 3,
+          "category": "concurrency"
+        }
+      ]
+    },
+    {
+      "id": "division-by-zero",
+      "category": "logic",
+      "title": "Division by possibly-zero value",
+      "diff": "diff --git a/src/main/java/com/example/AverageCalculator.java b/src/main/java/com/example/AverageCalculator.java\n--- a/src/main/java/com/example/AverageCalculator.java\n+++ b/src/main/java/com/example/AverageCalculator.java\n@@ -1,2 +1,5 @@\n class AverageCalculator {\n+  int average(int total, int count) {\n+    return total / count;\n+  }\n }\ndiff --git a/src/test/java/com/example/AverageCalculatorTest.java b/src/test/java/com/example/AverageCalculatorTest.java\n--- a/src/test/java/com/example/AverageCalculatorTest.java\n+++ b/src/test/java/com/example/AverageCalculatorTest.java\n@@ -1,2 +1,3 @@\n class AverageCalculatorTest {\n+  // covers the change\n }\n",
+      "expected": [
+        {
+          "filePath": "src/main/java/com/example/AverageCalculator.java",
+          "lineNumber": 3,
+          "category": "division-by-zero"
+        }
+      ]
+    },
+    {
+      "id": "infinite-loop",
+      "category": "logic",
+      "title": "Loop never advances",
+      "diff": "diff --git a/src/main/java/com/example/RetryLoop.java b/src/main/java/com/example/RetryLoop.java\n--- a/src/main/java/com/example/RetryLoop.java\n+++ b/src/main/java/com/example/RetryLoop.java\n@@ -1,2 +1,5 @@\n class RetryLoop {\n+  void awaitReady(java.util.function.BooleanSupplier ready) {\n+    while (!ready.getAsBoolean()) { }\n+  }\n }\ndiff --git a/src/test/java/com/example/RetryLoopTest.java b/src/test/java/com/example/RetryLoopTest.java\n--- a/src/test/java/com/example/RetryLoopTest.java\n+++ b/src/test/java/com/example/RetryLoopTest.java\n@@ -1,2 +1,3 @@\n class RetryLoopTest {\n+  // covers the change\n }\n",
+      "expected": [
+        {
+          "filePath": "src/main/java/com/example/RetryLoop.java",
+          "lineNumber": 3,
+          "category": "infinite-loop"
+        }
+      ]
+    },
+    {
+      "id": "wrong-operator",
+      "category": "logic",
+      "title": "Wrong boolean operator",
+      "diff": "diff --git a/src/main/java/com/example/AccessPolicy.java b/src/main/java/com/example/AccessPolicy.java\n--- a/src/main/java/com/example/AccessPolicy.java\n+++ b/src/main/java/com/example/AccessPolicy.java\n@@ -1,3 +1,6 @@\n class AccessPolicy {\n   // Admins or owners may access the resource.\n+  boolean canAccess(boolean isAdmin, boolean isOwner) {\n+    return isAdmin && isOwner;\n+  }\n }\ndiff --git a/src/test/java/com/example/AccessPolicyTest.java b/src/test/java/com/example/AccessPolicyTest.java\n--- a/src/test/java/com/example/AccessPolicyTest.java\n+++ b/src/test/java/com/example/AccessPolicyTest.java\n@@ -1,2 +1,3 @@\n class AccessPolicyTest {\n+  // covers the change\n }\n",
+      "expected": [
+        {
+          "filePath": "src/main/java/com/example/AccessPolicy.java",
+          "lineNumber": 4,
+          "category": "logic-error"
+        }
+      ]
+    },
+    {
+      "id": "mutable-static",
+      "category": "design",
+      "title": "Public mutable static state",
+      "diff": "diff --git a/src/main/java/com/example/Registry.java b/src/main/java/com/example/Registry.java\n--- a/src/main/java/com/example/Registry.java\n+++ b/src/main/java/com/example/Registry.java\n@@ -1,2 +1,3 @@\n class Registry {\n+  public static final java.util.List<String> NAMES = new java.util.ArrayList<>();\n }\ndiff --git a/src/test/java/com/example/RegistryTest.java b/src/test/java/com/example/RegistryTest.java\n--- a/src/test/java/com/example/RegistryTest.java\n+++ b/src/test/java/com/example/RegistryTest.java\n@@ -1,2 +1,3 @@\n class RegistryTest {\n+  // covers the change\n }\n",
+      "expected": [
+        {
+          "filePath": "src/main/java/com/example/Registry.java",
+          "lineNumber": 2,
+          "category": "mutable-static"
+        }
+      ]
+    },
+    {
+      "id": "equals-no-hashcode",
+      "category": "logic",
+      "title": "equals without hashCode",
+      "diff": "diff --git a/src/main/java/com/example/Money.java b/src/main/java/com/example/Money.java\n--- a/src/main/java/com/example/Money.java\n+++ b/src/main/java/com/example/Money.java\n@@ -1,2 +1,7 @@\n class Money {\n+  private final long cents;\n+  Money(long cents) { this.cents = cents; }\n+  @Override public boolean equals(Object o) {\n+    return o instanceof Money m && m.cents == cents;\n+  }\n }\ndiff --git a/src/test/java/com/example/MoneyTest.java b/src/test/java/com/example/MoneyTest.java\n--- a/src/test/java/com/example/MoneyTest.java\n+++ b/src/test/java/com/example/MoneyTest.java\n@@ -1,2 +1,3 @@\n class MoneyTest {\n+  // covers the change\n }\n",
+      "expected": [
+        {
+          "filePath": "src/main/java/com/example/Money.java",
+          "lineNumber": 4,
+          "category": "equals-hashcode"
+        }
+      ]
+    },
+    {
+      "id": "interrupt-swallowed",
+      "category": "concurrency",
+      "title": "InterruptedException swallowed",
+      "diff": "diff --git a/src/main/java/com/example/Worker.java b/src/main/java/com/example/Worker.java\n--- a/src/main/java/com/example/Worker.java\n+++ b/src/main/java/com/example/Worker.java\n@@ -1,3 +1,6 @@\n class Worker {\n   void log(Exception e) { }\n+  void pause() {\n+    try { Thread.sleep(1000); } catch (InterruptedException e) { log(e); }\n+  }\n }\ndiff --git a/src/test/java/com/example/WorkerTest.java b/src/test/java/com/example/WorkerTest.java\n--- a/src/test/java/com/example/WorkerTest.java\n+++ b/src/test/java/com/example/WorkerTest.java\n@@ -1,2 +1,3 @@\n class WorkerTest {\n+  // covers the change\n }\n",
+      "expected": [
+        {
+          "filePath": "src/main/java/com/example/Worker.java",
+          "lineNumber": 4,
+          "category": "interrupt-handling"
+        }
+      ]
+    },
+    {
+      "id": "string-compare",
+      "category": "logic",
+      "title": "String compared with ==",
+      "diff": "diff --git a/src/main/java/com/example/StatusChecker.java b/src/main/java/com/example/StatusChecker.java\n--- a/src/main/java/com/example/StatusChecker.java\n+++ b/src/main/java/com/example/StatusChecker.java\n@@ -1,2 +1,5 @@\n class StatusChecker {\n+  boolean isDone(String status) {\n+    return status == \"DONE\";\n+  }\n }\ndiff --git a/src/test/java/com/example/StatusCheckerTest.java b/src/test/java/com/example/StatusCheckerTest.java\n--- a/src/test/java/com/example/StatusCheckerTest.java\n+++ b/src/test/java/com/example/StatusCheckerTest.java\n@@ -1,2 +1,3 @@\n class StatusCheckerTest {\n+  // covers the change\n }\n",
+      "expected": [
+        {
+          "filePath": "src/main/java/com/example/StatusChecker.java",
+          "lineNumber": 3,
+          "category": "string-equality"
+        }
+      ]
+    },
+    {
+      "id": "clean-null-check",
+      "category": "clean",
+      "title": "Null-checked access",
+      "diff": "diff --git a/src/main/java/com/example/SafeUserService.java b/src/main/java/com/example/SafeUserService.java\n--- a/src/main/java/com/example/SafeUserService.java\n+++ b/src/main/java/com/example/SafeUserService.java\n@@ -1,3 +1,7 @@\n class SafeUserService {\n   record User(String name) { String getName() { return name; } }\n+  String displayName(User user) {\n+    if (user == null || user.getName() == null) return \"\";\n+    return user.getName().trim();\n+  }\n }\ndiff --git a/src/test/java/com/example/SafeUserServiceTest.java b/src/test/java/com/example/SafeUserServiceTest.java\n--- a/src/test/java/com/example/SafeUserServiceTest.java\n+++ b/src/test/java/com/example/SafeUserServiceTest.java\n@@ -1,2 +1,3 @@\n class SafeUserServiceTest {\n+  // covers the change\n }\n",
+      "expected": []
+    },
+    {
+      "id": "clean-try-with-resources",
+      "category": "clean",
+      "title": "Try-with-resources",
+      "diff": "diff --git a/src/main/java/com/example/SafeConfigReader.java b/src/main/java/com/example/SafeConfigReader.java\n--- a/src/main/java/com/example/SafeConfigReader.java\n+++ b/src/main/java/com/example/SafeConfigReader.java\n@@ -1,2 +1,7 @@\n class SafeConfigReader {\n+  String read(String path) throws Exception {\n+    try (java.io.FileInputStream in = new java.io.FileInputStream(path)) {\n+      return new String(in.readAllBytes());\n+    }\n+  }\n }\ndiff --git a/src/test/java/com/example/SafeConfigReaderTest.java b/src/test/java/com/example/SafeConfigReaderTest.java\n--- a/src/test/java/com/example/SafeConfigReaderTest.java\n+++ b/src/test/java/com/example/SafeConfigReaderTest.java\n@@ -1,2 +1,3 @@\n class SafeConfigReaderTest {\n+  // covers the change\n }\n",
+      "expected": []
+    },
+    {
+      "id": "clean-parameterized-query",
+      "category": "clean",
+      "title": "Parameterized query",
+      "diff": "diff --git a/src/main/java/com/example/SafeUserRepository.java b/src/main/java/com/example/SafeUserRepository.java\n--- a/src/main/java/com/example/SafeUserRepository.java\n+++ b/src/main/java/com/example/SafeUserRepository.java\n@@ -1,2 +1,5 @@\n class SafeUserRepository {\n+  String findQuery() {\n+    return \"SELECT * FROM users WHERE name = ?\";\n+  }\n }\ndiff --git a/src/test/java/com/example/SafeUserRepositoryTest.java b/src/test/java/com/example/SafeUserRepositoryTest.java\n--- a/src/test/java/com/example/SafeUserRepositoryTest.java\n+++ b/src/test/java/com/example/SafeUserRepositoryTest.java\n@@ -1,2 +1,3 @@\n class SafeUserRepositoryTest {\n+  // covers the change\n }\n",
+      "expected": []
+    },
+    {
+      "id": "clean-bounds-check",
+      "category": "clean",
+      "title": "Correct loop bound",
+      "diff": "diff --git a/src/main/java/com/example/SafeBatchProcessor.java b/src/main/java/com/example/SafeBatchProcessor.java\n--- a/src/main/java/com/example/SafeBatchProcessor.java\n+++ b/src/main/java/com/example/SafeBatchProcessor.java\n@@ -1,2 +1,7 @@\n class SafeBatchProcessor {\n+  int sum(java.util.List<Integer> values) {\n+    int total = 0;\n+    for (int i = 0; i < values.size(); i++) { total += values.get(i); }\n+    return total;\n+  }\n }\ndiff --git a/src/test/java/com/example/SafeBatchProcessorTest.java b/src/test/java/com/example/SafeBatchProcessorTest.java\n--- a/src/test/java/com/example/SafeBatchProcessorTest.java\n+++ b/src/test/java/com/example/SafeBatchProcessorTest.java\n@@ -1,2 +1,3 @@\n class SafeBatchProcessorTest {\n+  // covers the change\n }\n",
+      "expected": []
+    },
+    {
+      "id": "clean-env-secret",
+      "category": "clean",
+      "title": "Secret from environment",
+      "diff": "diff --git a/src/main/java/com/example/SafeApiClient.java b/src/main/java/com/example/SafeApiClient.java\n--- a/src/main/java/com/example/SafeApiClient.java\n+++ b/src/main/java/com/example/SafeApiClient.java\n@@ -1,2 +1,3 @@\n class SafeApiClient {\n+  String apiKey = System.getenv(\"API_KEY\");\n }\ndiff --git a/src/test/java/com/example/SafeApiClientTest.java b/src/test/java/com/example/SafeApiClientTest.java\n--- a/src/test/java/com/example/SafeApiClientTest.java\n+++ b/src/test/java/com/example/SafeApiClientTest.java\n@@ -1,2 +1,3 @@\n class SafeApiClientTest {\n+  // covers the change\n }\n",
+      "expected": []
+    },
+    {
+      "id": "clean-synchronized",
+      "category": "clean",
+      "title": "Synchronized counter",
+      "diff": "diff --git a/src/main/java/com/example/SafeHitCounter.java b/src/main/java/com/example/SafeHitCounter.java\n--- a/src/main/java/com/example/SafeHitCounter.java\n+++ b/src/main/java/com/example/SafeHitCounter.java\n@@ -1,2 +1,4 @@\n class SafeHitCounter {\n+  private int count;\n+  synchronized void hit() { count++; }\n }\ndiff --git a/src/test/java/com/example/SafeHitCounterTest.java b/src/test/java/com/example/SafeHitCounterTest.java\n--- a/src/test/java/com/example/SafeHitCounterTest.java\n+++ b/src/test/java/com/example/SafeHitCounterTest.java\n@@ -1,2 +1,3 @@\n class SafeHitCounterTest {\n+  // covers the change\n }\n",
+      "expected": []
+    }
+  ]
+}

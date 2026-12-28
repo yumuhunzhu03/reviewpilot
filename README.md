@@ -6,7 +6,7 @@ The goal is not to replace GitHub Copilot code review or human reviewers. Review
 
 ## Status
 
-Day 1 foundation, the Day 2 deterministic rule engine, the Day 3 LLM reviewer, Day 4 GitHub PR ingestion, and Day 5 webhook + write-back are in place:
+Day 1 foundation, the Day 2 deterministic rule engine, the Day 3 LLM reviewer, Day 4 GitHub PR ingestion, Day 5 webhook + write-back, and the Day 6 evaluation set are in place:
 
 - Spring Boot 3.3 / Java 21 backend skeleton
 - Review job state machine (`PENDING -> RUNNING -> COMPLETED/FAILED`)
@@ -19,10 +19,11 @@ Day 1 foundation, the Day 2 deterministic rule engine, the Day 3 LLM reviewer, D
 - LLM call log per job: status, model, prompt version, token usage, latency, attempts, dropped findings; no API key means the LLM stage is skipped and rules still run, and LLM failures degrade to rules-only instead of failing the job
 - GitHub webhook endpoint (`POST /api/webhooks/github`): HMAC-SHA256 signature verification, delivery-ID idempotency, PR opened/reopened/synchronize/ready-for-review triggers a review; disabled until `GITHUB_WEBHOOK_SECRET` is set
 - PR comment write-back: Markdown report with findings and LLM token usage; dry-run by default (preview stored on the job), posts for real only with `REVIEWPILOT_WRITEBACK_ENABLED=true` and a write-capable `GITHUB_TOKEN`; a job never posts twice
+- Seeded-defect evaluation: 30 labelled diffs (12 rule defects, 12 logic defects, 6 clean) with rules/LLM/hybrid precision, recall, F1, latency, and token reporting — see [docs/evaluation.md](docs/evaluation.md). Rules-only baseline: precision 1.000, recall 0.500, F1 0.667
 - Minimal web page for submitting a diff and inspecting findings
 - Actuator health endpoint
 
-Next milestone is the seeded-defect evaluation benchmark.
+
 
 ## Run locally
 
@@ -42,6 +43,9 @@ Then open <http://localhost:8080> and paste a unified diff, or call the API:
 # POST http://localhost:8080/api/webhooks/github with the same secret as
 # GITHUB_WEBHOOK_SECRET. Write-back stays dry-run until
 # REVIEWPILOT_WRITEBACK_ENABLED=true.
+
+curl -X POST http://localhost:8080/api/evaluations/run \
+  -H 'Content-Type: application/json' -d '{"mode":"RULES"}'
 
 curl -X POST http://localhost:8080/api/reviews/github-pr \
   -H 'Content-Type: application/json' \
@@ -70,8 +74,8 @@ This starts MySQL and the application on <http://localhost:8080>.
 
 ## Roadmap
 
-1. GitHub integration: PR diff ingestion, HMAC-verified webhooks, idempotent jobs, dry-run and comment write-back.
-2. Evaluation: 30 seeded-defect diffs, rules-only vs LLM-only vs hybrid precision/recall and cost comparison.
+1. Run the LLM and hybrid evaluation modes with a real model and record the measured precision/recall and token cost.
+2. Publish: screenshots/demo, architecture diagram, and resume bullets backed by the measured numbers.
 
 ## License
 
