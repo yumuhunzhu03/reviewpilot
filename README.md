@@ -19,7 +19,7 @@ Day 1 foundation, the Day 2 deterministic rule engine, the Day 3 LLM reviewer, D
 - LLM call log per job: status, model, prompt version, token usage, latency, attempts, dropped findings; no API key means the LLM stage is skipped and rules still run, and LLM failures degrade to rules-only instead of failing the job
 - GitHub webhook endpoint (`POST /api/webhooks/github`): HMAC-SHA256 signature verification, delivery-ID idempotency, PR opened/reopened/synchronize/ready-for-review triggers a review; disabled until `GITHUB_WEBHOOK_SECRET` is set
 - PR comment write-back: Markdown report with findings and LLM token usage; dry-run by default (preview stored on the job), posts for real only with `REVIEWPILOT_WRITEBACK_ENABLED=true` and a write-capable `GITHUB_TOKEN`; a job never posts twice
-- Seeded-defect evaluation: 30 labelled diffs (12 rule defects, 12 logic defects, 6 clean) with rules/LLM/hybrid precision, recall, F1, latency, and token reporting — see [docs/evaluation.md](docs/evaluation.md). Rules-only baseline: precision 1.000, recall 0.500, F1 0.667
+- Seeded-defect evaluation: 30 labelled diffs (12 rule defects, 12 logic defects, 6 clean) with rules/LLM/hybrid precision, recall, F1, latency, and token reporting — see [docs/evaluation.md](docs/evaluation.md). Measured 2026-12-29 with DeepSeek `deepseek-flash` (non-thinking, 2048-token cap): rules precision 1.000 / recall 0.500 / F1 0.667; LLM 0.600 / 0.625 / 0.612; hybrid 0.575 / 0.958 / 0.719 (23 of 24 seeded defects found)
 - Minimal web page for submitting a diff and inspecting findings
 - Actuator health endpoint
 
@@ -74,8 +74,7 @@ This starts MySQL and the application on <http://localhost:8080>.
 
 ## Roadmap
 
-1. Run the LLM and hybrid evaluation modes with a real model and record the measured precision/recall and token cost.
-2. Publish: screenshots/demo, architecture diagram, and resume bullets backed by the measured numbers.
+1. Publish: screenshots/demo and architecture diagram.
 
 ## License
 
