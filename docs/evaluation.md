@@ -123,7 +123,8 @@ each model finding, so false-positive causes are not inferred here):
   In particular, the 17 vs 10 false-positive contrast cannot isolate the
   effect of adding rules, because the LLM samples differ. A controlled
   ablation would cache one set of model outputs and score it before and
-  after the rule merge, over repeated runs.
+  after the rule merge, over repeated runs. See the [paired comparison protocol](paired-evaluation.md)
+  for the proposed cache, scoring arms and acceptance checks; no paired results exist yet.
 - The exported JSON has per-case counts, not individual findings, so
   false-positive causes cannot be established from it. Next instrumentation
   step: export sanitized finding identifiers with file/line and match

@@ -1,5 +1,7 @@
 # ReviewPilot
 
+[![CI](https://github.com/yumuhunzhu03/reviewpilot/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/yumuhunzhu03/reviewpilot/actions/workflows/ci.yml)
+
 ReviewPilot is a self-hosted AI code review agent for GitHub pull requests. It combines deterministic rules with LLM analysis, validates every finding against the actual diff, and measures review quality on a seeded-defect benchmark.
 
 The goal is not to replace GitHub Copilot code review or human reviewers. ReviewPilot is an experiment in making AI review transparent, customizable, and measurable: rules are explicit, findings are traceable, token cost is recorded, and precision/recall are evaluated instead of assumed.
@@ -26,7 +28,7 @@ Day 1 foundation, the Day 2 deterministic rule engine, the Day 3 LLM reviewer, D
 - LLM call log per job: status, model, prompt version, token usage, latency, attempts, dropped findings; no API key means the LLM stage is skipped and rules still run, and LLM failures degrade to rules-only instead of failing the job
 - GitHub webhook endpoint (`POST /api/webhooks/github`): HMAC-SHA256 signature verification, delivery-ID idempotency, PR opened/reopened/synchronize/ready-for-review triggers a review; disabled until `GITHUB_WEBHOOK_SECRET` is set
 - PR comment write-back: Markdown report with findings and LLM token usage; dry-run by default (preview stored on the job), posts for real only with `REVIEWPILOT_WRITEBACK_ENABLED=true` and a write-capable `GITHUB_TOKEN`; a job never posts twice
-- Seeded-defect evaluation: 30 labelled diffs (12 rule defects, 12 logic defects, 6 clean) with rules/LLM/hybrid precision, recall, F1, latency, and token reporting — see [docs/evaluation.md](docs/evaluation.md). Measured 2026-12-29 with DeepSeek `deepseek-flash` (non-thinking, 2048-token cap): rules precision 1.000 / recall 0.500 / F1 0.667; LLM 0.600 / 0.625 / 0.612; hybrid 0.575 / 0.958 / 0.719 (23 of 24 seeded defects found)
+- Seeded-defect evaluation: 30 labelled diffs (12 rule defects, 12 logic defects, 6 clean) with rules/LLM/hybrid precision, recall, F1, latency, and token reporting — see [docs/evaluation.md](docs/evaluation.md). Measured 2026-12-29 with DeepSeek `deepseek-flash` (non-thinking, 2048-token cap): rules precision 1.000 / recall 0.500 / F1 0.667; LLM 0.600 / 0.625 / 0.612; hybrid 0.575 / 0.958 / 0.719 (23 of 24 seeded defects found). LLM and HYBRID used different model samples; the [paired comparison protocol](docs/paired-evaluation.md) explains how to isolate the effect of adding rules.
 - Minimal web page for submitting a diff and inspecting findings
 - Actuator health endpoint
 
@@ -60,8 +62,8 @@ PR URL, or webhook), the diff is parsed with exact line numbers,
 deterministic rules and the LLM review it independently, LLM findings are
 validated against the real diff and merged with rule findings, and the
 report is stored and optionally written back to the PR as a comment. The
-evaluation harness reuses the same rule and LLM stages offline to measure
-precision and recall.
+evaluation harness reuses the same stages on labelled diffs to measure
+precision and recall. Rules need no network; live LLM or hybrid runs call the configured model.
 
 ## Run locally
 
