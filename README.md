@@ -4,6 +4,13 @@ ReviewPilot is a self-hosted AI code review agent for GitHub pull requests. It c
 
 The goal is not to replace GitHub Copilot code review or human reviewers. ReviewPilot is an experiment in making AI review transparent, customizable, and measurable: rules are explicit, findings are traceable, token cost is recorded, and precision/recall are evaluated instead of assumed.
 
+## Demo
+
+Rules-only review of a pasted diff (no API key configured, so the LLM
+stage is skipped and the deterministic rules still run):
+
+![ReviewPilot rules-only demo](docs/assets/reviewpilot-rules-demo.png)
+
 ## Status
 
 Day 1 foundation, the Day 2 deterministic rule engine, the Day 3 LLM reviewer, Day 4 GitHub PR ingestion, Day 5 webhook + write-back, and the Day 6 evaluation set are in place:
@@ -102,10 +109,6 @@ docker compose up --build
 ```
 
 This starts MySQL and the application on <http://localhost:8080>.
-
-## Roadmap
-
-1. Publish: add a demo screenshot.
 
 ## License
 
