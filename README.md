@@ -23,7 +23,38 @@ Day 1 foundation, the Day 2 deterministic rule engine, the Day 3 LLM reviewer, D
 - Minimal web page for submitting a diff and inspecting findings
 - Actuator health endpoint
 
+## Architecture
 
+```mermaid
+flowchart LR
+    subgraph Inputs
+        UI[Minimal web page]
+        API[REST API<br/>local diff / PR URL]
+        WH[GitHub webhook<br/>HMAC-SHA256 verified]
+    end
+    UI --> JOB
+    API --> JOB
+    WH --> JOB
+    JOB[Review job<br/>state machine + idempotency] --> PARSE[Unified diff parser<br/>file / hunk / line tracking]
+    PARSE --> RULES[Deterministic rules<br/>6 checks, redacted evidence]
+    PARSE --> LLM[LLM reviewer<br/>structured JSON findings]
+    LLM --> VALIDATE[Diff validation<br/>drop hallucinated file/line]
+    RULES --> MERGE[Merge + dedupe<br/>by file and line]
+    VALIDATE --> MERGE
+    MERGE --> REPORT[Findings report<br/>severity-sorted]
+    REPORT --> DB[(MySQL / H2<br/>Flyway migrations)]
+    REPORT --> COMMENT[PR comment write-back<br/>dry-run by default]
+    EVAL[Seeded-defect evaluation<br/>30 labelled diffs] -.-> RULES
+    EVAL -.-> LLM
+```
+
+Every review follows the same loop: a code change comes in (pasted diff,
+PR URL, or webhook), the diff is parsed with exact line numbers,
+deterministic rules and the LLM review it independently, LLM findings are
+validated against the real diff and merged with rule findings, and the
+report is stored and optionally written back to the PR as a comment. The
+evaluation harness reuses the same rule and LLM stages offline to measure
+precision and recall.
 
 ## Run locally
 
@@ -74,7 +105,7 @@ This starts MySQL and the application on <http://localhost:8080>.
 
 ## Roadmap
 
-1. Publish: screenshots/demo and architecture diagram.
+1. Publish: add a demo screenshot.
 
 ## License
 
