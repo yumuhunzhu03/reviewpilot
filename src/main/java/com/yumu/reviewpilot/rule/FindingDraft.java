@@ -10,6 +10,7 @@ public record FindingDraft(
         String title,
         String message,
         String evidence,
-        String suggestion
+        String suggestion,String defectCategory
 ) {
+    public FindingDraft(String ruleId,Severity severity,String filePath,Integer lineNumber,String title,String message,String evidence,String suggestion){this(ruleId,severity,filePath,lineNumber,title,message,evidence,suggestion,ruleId);}
 }

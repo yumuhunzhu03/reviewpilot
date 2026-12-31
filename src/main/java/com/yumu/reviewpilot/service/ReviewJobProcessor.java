@@ -41,6 +41,10 @@ public class ReviewJobProcessor {
     private final RuleEngine ruleEngine;
     private final OpenAiCompatibleLlmReviewer llmReviewer;
     private final WritebackService writebackService;
+    private final com.yumu.reviewpilot.config.SecurityProperties access;
+    private final java.util.concurrent.Executor executor;
+    private final org.springframework.transaction.support.TransactionTemplate tx;
+    private final StoredSecretScrubber scrubber;
 
     public ReviewJobProcessor(ReviewJobRepository jobRepository,
                               ReviewFileRepository fileRepository,
@@ -49,7 +53,7 @@ public class ReviewJobProcessor {
                               DiffParser diffParser,
                               RuleEngine ruleEngine,
                               OpenAiCompatibleLlmReviewer llmReviewer,
-                              WritebackService writebackService) {
+                              WritebackService writebackService, com.yumu.reviewpilot.config.SecurityProperties access,@org.springframework.beans.factory.annotation.Qualifier("reviewTaskExecutor") java.util.concurrent.Executor executor,org.springframework.transaction.PlatformTransactionManager manager,StoredSecretScrubber scrubber) {
         this.jobRepository = jobRepository;
         this.fileRepository = fileRepository;
         this.findingRepository = findingRepository;
@@ -57,60 +61,60 @@ public class ReviewJobProcessor {
         this.diffParser = diffParser;
         this.ruleEngine = ruleEngine;
         this.llmReviewer = llmReviewer;
-        this.writebackService = writebackService;
+        this.writebackService = writebackService;this.access=access;this.executor=executor;this.tx=new org.springframework.transaction.support.TransactionTemplate(manager);this.scrubber=scrubber;
     }
 
-    @Async("reviewTaskExecutor")
-    @Transactional
-    public void processAsync(UUID jobId) {
-        process(jobId);
+    private final java.util.Set<UUID> dispatched=java.util.concurrent.ConcurrentHashMap.newKeySet();
+    @org.springframework.scheduling.annotation.Scheduled(fixedDelay=500)
+    public void recover() {
+        if(!scrubber.isReady())return;
+        for(UUID id:jobRepository.recoverable(java.time.Instant.now(),org.springframework.data.domain.PageRequest.of(0,20))) processAsync(id);
     }
-
-    @Transactional
-    public void process(UUID jobId) {
-        ReviewJob job = jobRepository.findById(jobId)
-                .orElseThrow(() -> new IllegalArgumentException("Review job not found: " + jobId));
+    public void processAsync(UUID id) {
+        if(dispatched.size()>=4 || !dispatched.add(id))return;
+        try {executor.execute(()->{try{process(id);}finally{dispatched.remove(id);}});}
+        catch(java.util.concurrent.RejectedExecutionException e){dispatched.remove(id);}
+    }
+    public void process(UUID id) {
+        String owner=UUID.randomUUID().toString();
+        var now=java.time.Instant.now();
+        if(tx.execute(status->jobRepository.claim(id,owner,now,now.plusSeconds(3600)))!=1)return;
         try {
-            job.markRunning();
-            jobRepository.save(job);
-
-            ParsedDiff parsed = diffParser.parse(job.getDiffText());
-            fileRepository.deleteByJobId(jobId);
-            fileRepository.saveAll(parsed.files().stream()
-                    .map(file -> new ReviewFile(
-                            job,
-                            file.oldPath(),
-                            file.newPath(),
-                            file.changeType(),
-                            file.additions(),
-                            file.deletions(),
-                            file.hunks().size(),
-                            file.binary()))
-                    .toList());
-
-            List<FindingDraft> ruleFindings = ruleEngine.review(parsed);
-            List<Finding> findings = new ArrayList<>(ruleFindings.stream()
-                    .map(draft -> toFinding(job, draft, FindingSource.RULE))
-                    .toList());
-
-            llmCallLogRepository.deleteByJobId(jobId);
-            llmCallLogRepository.save(runLlmStage(job, parsed, ruleFindings, findings));
-
-            findingRepository.deleteByJobId(jobId);
-            findingRepository.saveAll(findings);
-
-            job.markCompleted();
-            jobRepository.save(job);
-            try {
-                writebackService.writeback(jobId);
-            } catch (RuntimeException ex) {
-                // Write-back must never fail a completed review.
-                log.warn("Write-back step failed for job {}: {}", jobId, ex.getMessage());
-            }
-        } catch (RuntimeException ex) {
-            log.warn("Review job {} failed: {}", jobId, ex.getMessage());
-            job.markFailed(sanitize(ex.getMessage()));
-            jobRepository.save(job);
+            // No DB transaction or connection held during model calls.
+            ReviewJob snapshot=jobRepository.findById(id).orElseThrow();
+            access.requireAllowed(snapshot.getRepositoryFullName());
+            ParsedDiff parsed=diffParser.parse(snapshot.getDiffText());
+            List<FindingDraft> allRules=ruleEngine.review(parsed);
+            List<FindingDraft> rules=allRules.stream().limit(com.yumu.reviewpilot.config.ReviewLimits.RULE_FINDINGS).toList();
+            List<Finding> findings=new ArrayList<>(rules.stream().map(draft->toFinding(snapshot,draft,FindingSource.RULE)).toList());
+            LlmCallLog call=runLlmStage(snapshot,parsed,rules,findings);
+            Boolean completed=tx.execute(status->{
+                ReviewJob job=jobRepository.lockJob(id).orElseThrow();
+                if(!job.ownsLease(owner))return false;
+                fileRepository.deleteByJobId(id);
+                fileRepository.saveAll(parsed.files().stream().map(file->new ReviewFile(job,file.oldPath(),file.newPath(),file.changeType(),file.additions(),file.deletions(),file.hunks().size(),file.binary())).toList());
+                llmCallLogRepository.save(call);
+                findingRepository.deleteByJobId(id);
+                findingRepository.saveAll(findings);
+                job.setOmittedRuleFindings(allRules.size()-rules.size());
+                if(call.getStatus()==LlmCallStatus.FAILED)job.markPartial("Model review failed; rules report only. Retry explicitly when capacity/budget is available.");
+                else job.markCompleted();
+                job.clearLease();
+                if(job.getStatus()==com.yumu.reviewpilot.domain.JobStatus.COMPLETED)writebackService.prepareAutomatic(id);
+                return true;
+            });
+            // Outbox dispatcher sends only after transaction commits.
+        } catch(com.yumu.reviewpilot.llm.LlmSlotUnavailableException busy) {
+            tx.executeWithoutResult(status->{
+                ReviewJob job=jobRepository.lockJob(id).orElseThrow();
+                if(job.ownsLease(owner))job.defer(java.time.Instant.now().plusSeconds(2));
+            });
+        } catch(RuntimeException ex) {
+            log.warn("Review job {} failed: {}",id,sanitize(ex.getMessage()));
+            tx.executeWithoutResult(status->{
+                ReviewJob job=jobRepository.lockJob(id).orElseThrow();
+                if(job.ownsLease(owner)){job.markFailed(sanitize(ex.getMessage()));job.clearLease();}
+            });
         }
     }
 
@@ -121,31 +125,24 @@ public class ReviewJobProcessor {
      */
     private LlmCallLog runLlmStage(ReviewJob job, ParsedDiff parsed,
                                    List<FindingDraft> ruleFindings, List<Finding> findings) {
-        if (!llmReviewer.isConfigured()) {
+        if (!llmReviewer.isConfigured() || !access.allowsModel(job.getRepositoryFullName(),job.isLocalModelRequested())) {
+            if(job.isLocalModelRequested())return new LlmCallLog(job,LlmCallStatus.FAILED,llmReviewer.model(),llmReviewer.promptVersion(),null,null,null,0,0,"Local model transfer disabled or consent revoked before execution");
             return new LlmCallLog(job, LlmCallStatus.SKIPPED, llmReviewer.model(),
                     llmReviewer.promptVersion(), null, null, null, 0, 0,
-                    "LLM not configured (set LLM_API_KEY to enable)");
+                    "LLM disabled or repository not approved for model transfer");
         }
         try {
-            LlmReviewResult result = llmReviewer.review(parsed);
-            Set<String> ruleLocations = ruleFindings.stream()
-                    .filter(f -> f.filePath() != null && f.lineNumber() != null)
-                    .map(f -> f.filePath() + "|" + f.lineNumber())
-                    .collect(Collectors.toSet());
-            int dropped = result.droppedFindings();
-            for (FindingDraft draft : result.findings()) {
-                if (ruleLocations.contains(draft.filePath() + "|" + draft.lineNumber())) {
-                    // Deterministic rule already covers this line; keep one finding per line.
-                    dropped++;
-                    continue;
-                }
-                findings.add(toFinding(job, draft, FindingSource.LLM));
+            LlmReviewResult result = llmReviewer.review(parsed,"job-"+job.getId());
+            int merged=0;
+            for(FindingDraft draft:result.findings()){
+                if(com.yumu.reviewpilot.rule.FindingMerge.coveredByRule(ruleFindings,draft)){merged++;continue;}
+                findings.add(toFinding(job,draft,FindingSource.LLM));
             }
-            return new LlmCallLog(job, LlmCallStatus.SUCCEEDED, result.model(),
-                    result.promptVersion(), result.promptTokens(), result.completionTokens(),
-                    result.latencyMs(), result.attempts(), dropped, null);
-        } catch (LlmReviewException ex) {
-            log.warn("LLM review failed for job {}: {}", job.getId(), ex.getMessage());
+            LlmCallLog call=new LlmCallLog(job,LlmCallStatus.SUCCEEDED,result.model(),result.promptVersion(),result.promptTokens(),result.completionTokens(),result.latencyMs(),result.attempts(),result.droppedFindings()+merged,null);
+            call.breakdown(result.invalidFindings(),result.duplicateFindings(),result.cappedFindings(),merged);
+            return call;
+        } catch (com.yumu.reviewpilot.llm.LlmSlotUnavailableException busy) { throw busy; } catch (LlmReviewException ex) {
+            log.warn("LLM review failed for job {}: {}", job.getId(), sanitize(ex.getMessage()));
             return new LlmCallLog(job, LlmCallStatus.FAILED, llmReviewer.model(),
                     llmReviewer.promptVersion(), null, null, null,
                     ex.attempts(), 0, sanitize(ex.getMessage()));
@@ -170,7 +167,7 @@ public class ReviewJobProcessor {
         if (message == null || message.isBlank()) {
             return "Review processing failed";
         }
-        String singleLine = message.replaceAll("\\s+", " ").trim();
+        String singleLine = com.yumu.reviewpilot.config.SecretRedactor.redact(message).replaceAll("\\s+", " ").trim();
         return singleLine.length() <= 500 ? singleLine : singleLine.substring(0, 500);
     }
 }

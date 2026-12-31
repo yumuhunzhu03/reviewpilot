@@ -3,13 +3,13 @@ package com.yumu.reviewpilot.api;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+
+
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.yumu.reviewpilot.github.GitHubPullRequest;
 import com.yumu.reviewpilot.github.GitHubPullRequestClient;
 import com.yumu.reviewpilot.github.PullRequestRef;
@@ -21,9 +21,9 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -32,6 +32,12 @@ import org.springframework.test.web.servlet.MvcResult;
 @AutoConfigureMockMvc
 class ReviewControllerTest {
 
+    private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder get(String p) {
+        return org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(p).header("Authorization","Bearer fixture-admin-only-token-12345");
+    }
+    private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder post(String p) {
+        return org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(p).header("Authorization","Bearer fixture-admin-only-token-12345");
+    }
     private static final String DIFF = """
             diff --git a/src/A.java b/src/A.java
             --- a/src/A.java
@@ -47,9 +53,34 @@ class ReviewControllerTest {
     @Autowired
     private ObjectMapper objectMapper;
 
-    @MockBean
+    @MockitoBean
     private GitHubPullRequestClient gitHubClient;
 
+    @Test
+    void requiresTokenAndReadTokenCannotWriteOrEvaluate() throws Exception {
+        var get=org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/reviews");
+        mockMvc.perform(get).andExpect(status().isUnauthorized());
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/reviews/local-diff")
+            .header("Authorization","Bearer fixture-read-only-token-12345").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"diffText\":\"x\"}")).andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/evaluations/run").contentType(MediaType.APPLICATION_JSON).content("{\"mode\":\"LLM\"}")).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void deniesUnapprovedRepositoryBeforeFetch() throws Exception {
+        mockMvc.perform(post("/api/reviews/github-pr").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"pullRequestUrl\":\"https://github.com/other/private/pull/13\"}")).andExpect(status().isForbidden());
+        org.mockito.Mockito.verifyNoInteractions(gitHubClient);
+    }
+
+    @Test
+    void mixedSecretAndTodoNeverLeaksToDatabaseOrReport() throws Exception {
+        String marker="LOCAL"+"AUDITMARKER123";
+        String diff="diff --git a/src/Mix.java b/src/Mix.java\n--- a/src/Mix.java\n+++ b/src/Mix.java\n@@ -1 +1,2 @@\n class Mix {}\n+String password = \""+marker+"\"; // TODO sample\n";
+        String id=submit(diff);
+        JsonNode job=awaitCompleted(id);
+        assertThat(job.path("findings").toString()).contains("secret-leak","todo-residue").doesNotContain(marker);
+    }
     @Test
     void submitsDiffAndCompletesParsing() throws Exception {
         String id = submit(DIFF);
@@ -165,8 +196,13 @@ class ReviewControllerTest {
                 .andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.status").value("accepted"))
                 .andReturn();
-        String jobId = objectMapper.readTree(accepted.getResponse().getContentAsString())
-                .get("jobId").asText();
+        String jobId=null;
+        for(int tries=0;tries<100;tries++){
+            JsonNode d=objectMapper.readTree(mockMvc.perform(get("/api/webhooks/github/deliveries/"+deliveryId)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+            if(d.hasNonNull("jobId")){jobId=d.path("jobId").asText();break;}
+            Thread.sleep(50);
+        }
+        assertThat(jobId).isNotNull();
 
         JsonNode job = awaitCompleted(jobId);
         assertThat(job.get("status").asText()).isEqualTo("COMPLETED");
@@ -184,6 +220,10 @@ class ReviewControllerTest {
                 .andExpect(jsonPath("$.status").value("duplicate"))
                 .andExpect(jsonPath("$.jobId").value(jobId));
 
+        mockMvc.perform(post("/api/webhooks/github").contentType(MediaType.APPLICATION_JSON)
+            .header("X-GitHub-Event","pull_request").header("X-GitHub-Delivery",UUID.randomUUID().toString())
+            .header("X-Hub-Signature-256",sign(payload)).content(payload)).andExpect(status().isAccepted())
+            .andExpect(jsonPath("$.status").value("duplicate")).andExpect(jsonPath("$.jobId").value(jobId));
         mockMvc.perform(post("/api/reviews/" + jobId + "/writeback"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.writebackStatus").value("DRY_RUN"));
@@ -213,6 +253,11 @@ class ReviewControllerTest {
     }
 
     @Test
+    void rejectsOversizeJsonBeforeParsing() throws Exception {
+        mockMvc.perform(post("/api/reviews/local-diff").contentType(MediaType.APPLICATION_JSON).content("x".repeat(6_000_001))).andExpect(status().isPayloadTooLarge());
+    }
+
+    @Test
     void duplicateDiffReturnsSameJob() throws Exception {
         String first = submit(DIFF);
         String second = submit(DIFF);
@@ -233,6 +278,46 @@ class ReviewControllerTest {
     void returnsNotFoundForUnknownJob() throws Exception {
         mockMvc.perform(get("/api/reviews/00000000-0000-0000-0000-000000000001"))
                 .andExpect(status().isNotFound());
+    }
+
+    @Autowired com.yumu.reviewpilot.repository.WebhookDeliveryRepository deliveries;
+    @Autowired com.yumu.reviewpilot.service.GitHubWebhookService webhook;
+    @Test void localModelNeedsIndependentServerPermissionAndListHasNoHeavyDetails()throws Exception{
+        mockMvc.perform(post("/api/reviews/local-diff").contentType(MediaType.APPLICATION_JSON)
+            .content(objectMapper.writeValueAsString(Map.of("diffText",DIFF,"useModel",true)))).andExpect(status().isForbidden());
+        String id=submit(DIFF);awaitCompleted(id);
+        var page=objectMapper.readTree(mockMvc.perform(get("/api/reviews?size=5000")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(page.path("size").asInt()).isLessThanOrEqualTo(100);
+        assertThat(page.path("content").toString()).doesNotContain("commentPreview","diffText","findings");
+        mockMvc.perform(get("/api/reviews?sort=diffText")).andExpect(status().isBadRequest());
+    }
+    @Test void signedExhaustedFifthClaimCanBeRedeliveredAndDoesNotDuplicateJob()throws Exception{
+        String payload=objectMapper.writeValueAsString(Map.of("action","opened","repository",Map.of("full_name","octo/hooked"),"pull_request",Map.of("number",501,"draft",false)));
+        String deliveryId=UUID.randomUUID().toString();
+        var fixture=new com.yumu.reviewpilot.domain.WebhookDelivery(deliveryId,"pull_request","opened");
+        String hash=java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(payload.getBytes(StandardCharsets.UTF_8)));
+        fixture.assign(hash,"octo/hooked",501);
+        for(int i=0;i<5;i++)fixture.claim("crashed",java.time.Instant.now().minusSeconds(2000));
+        deliveries.saveAndFlush(fixture);webhook.recover();
+        assertThat(deliveries.findById(deliveryId).orElseThrow().getStatus()).isEqualTo("EXHAUSTED");
+        when(gitHubClient.fetch(any(PullRequestRef.class))).thenReturn(new GitHubPullRequest("octo/hooked",501,"https://github.com/octo/hooked/pull/501","fixture","open","head501","base501",DIFF));
+        mockMvc.perform(post("/api/webhooks/github").contentType(MediaType.APPLICATION_JSON).header("X-GitHub-Event","pull_request").header("X-GitHub-Delivery",deliveryId)
+            .header("X-Hub-Signature-256",sign(payload)).content(payload)).andExpect(status().isAccepted()).andExpect(jsonPath("$.status").value("accepted"));
+        UUID jobId=null;
+        for(int i=0;i<100;i++){jobId=deliveries.findById(deliveryId).orElseThrow().getJobId();if(jobId!=null)break;Thread.sleep(50);}
+        assertThat(jobId).isNotNull();awaitCompleted(jobId.toString());
+        mockMvc.perform(post("/api/webhooks/github").contentType(MediaType.APPLICATION_JSON).header("X-GitHub-Event","pull_request").header("X-GitHub-Delivery",deliveryId)
+            .header("X-Hub-Signature-256",sign(payload)).content(payload)).andExpect(status().isAccepted()).andExpect(jsonPath("$.status").value("duplicate")).andExpect(jsonPath("$.jobId").value(jobId.toString()));
+    }
+    @Test void queuedWebhookDoesNotReviewCurrentlyDraftPr()throws Exception{
+        String payload=objectMapper.writeValueAsString(Map.of("action","opened","repository",Map.of("full_name","octo/hooked"),"pull_request",Map.of("number",502,"draft",false)));
+        String deliveryId=UUID.randomUUID().toString();
+        when(gitHubClient.fetch(any(PullRequestRef.class))).thenReturn(new GitHubPullRequest("octo/hooked",502,"https://github.com/octo/hooked/pull/502","fixture","open","head502","base502",DIFF,true));
+        mockMvc.perform(post("/api/webhooks/github").contentType(MediaType.APPLICATION_JSON).header("X-GitHub-Event","pull_request").header("X-GitHub-Delivery",deliveryId)
+            .header("X-Hub-Signature-256",sign(payload)).content(payload)).andExpect(status().isAccepted());
+        for(int i=0;i<100;i++){if(deliveries.findById(deliveryId).orElseThrow().getStatus().equals("IGNORED"))break;Thread.sleep(50);}
+        var delivery=deliveries.findById(deliveryId).orElseThrow();
+        assertThat(delivery.getStatus()).isEqualTo("IGNORED");assertThat(delivery.getJobId()).isNull();
     }
 
     private String submit(String diff) throws Exception {

@@ -35,9 +35,10 @@ public record ReviewJobResponse(
         WritebackStatus writebackStatus,
         String commentUrl,
         String commentPreview,
-        String writebackError
+        String writebackError,
+        boolean localModelRequested, boolean archived,int omittedRuleFindings
 ) {
-    static ReviewJobResponse from(ReviewJob job, List<ReviewFile> files, List<Finding> findings, LlmCallLog llmCallLog) {
+    public static ReviewJobResponse from(ReviewJob job, List<ReviewFile> files, List<Finding> findings, LlmCallLog llmCallLog) {
         return new ReviewJobResponse(
                 job.getId(),
                 job.getSourceType(),
@@ -59,10 +60,7 @@ public record ReviewJobResponse(
                 job.getWritebackStatus(),
                 job.getCommentUrl(),
                 job.getCommentPreview(),
-                job.getWritebackError());
+                job.getWritebackError(),job.isLocalModelRequested(),job.isArchived(),job.getOmittedRuleFindings());
     }
 
-    static ReviewJobResponse summary(ReviewJob job) {
-        return from(job, List.of(), List.of(), null);
-    }
 }

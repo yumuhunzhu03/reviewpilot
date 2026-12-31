@@ -24,7 +24,7 @@ public record LlmProperties(
         baseUrl = (baseUrl == null || baseUrl.isBlank())
                 ? "https://api.deepseek.com" : baseUrl.trim();
         model = (model == null || model.isBlank()) ? "deepseek-chat" : model.trim();
-        timeoutMs = timeoutMs <= 0 ? 60_000 : timeoutMs;
+        timeoutMs = timeoutMs <= 0 ? 60_000 : Math.min(120_000,timeoutMs);
         maxDiffChars = maxDiffChars <= 0 ? 30_000 : Math.min(maxDiffChars, 200_000);
         maxFindings = maxFindings <= 0 ? 20 : Math.min(maxFindings, 50);
         maxRetries = maxRetries < 0 ? 0 : Math.min(maxRetries, 5);

@@ -16,10 +16,10 @@ public record EvaluationResult(
         double f1,
         long totalLatencyMs,
         double averageLatencyMs,
-        Integer promptTokens,
-        Integer completionTokens,
+        Long promptTokens,
+        Long completionTokens,
         int droppedFindings,
-        List<CaseResult> caseResults
+        List<CaseResult> caseResults,int evaluatedCases,int failedCases,int attempts,int invalidFindings,int duplicateFindings,int cappedFindings,int mergeDropped
 ) {
     public record CaseResult(
             String caseId,
@@ -27,7 +27,7 @@ public record EvaluationResult(
             int predicted,
             int truePositives,
             int falsePositives,
-            int falseNegatives
+            int falseNegatives,String status
     ) {
     }
 }

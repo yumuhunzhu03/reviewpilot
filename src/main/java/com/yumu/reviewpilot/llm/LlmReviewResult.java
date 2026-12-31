@@ -11,6 +11,7 @@ public record LlmReviewResult(
         Integer completionTokens,
         long latencyMs,
         int attempts,
-        int droppedFindings
+        int droppedFindings, int invalidFindings,int duplicateFindings,int cappedFindings,boolean providerModelReported
 ) {
+    public LlmReviewResult(List<FindingDraft> findings,String model,String promptVersion,Integer promptTokens,Integer completionTokens,long latencyMs,int attempts,int droppedFindings){this(findings,model,promptVersion,promptTokens,completionTokens,latencyMs,attempts,droppedFindings,droppedFindings,0,0,true);}
 }

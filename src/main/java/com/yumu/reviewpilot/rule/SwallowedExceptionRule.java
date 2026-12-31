@@ -55,6 +55,7 @@ public class SwallowedExceptionRule implements ReviewRule {
 
     private static boolean nextBodyIsEmpty(List<ParsedLine> lines, int catchIndex) {
         for (int i = catchIndex + 1; i < lines.size(); i++) {
+            if(lines.get(i).type()==LineType.DELETED)continue;
             String next = lines.get(i).content().strip();
             if (next.isEmpty() || next.startsWith("//")) {
                 continue;
@@ -72,6 +73,7 @@ public class SwallowedExceptionRule implements ReviewRule {
 
     private static boolean nextNonBlankIsClosingBrace(List<ParsedLine> lines, int index) {
         for (int i = index + 1; i < lines.size(); i++) {
+            if(lines.get(i).type()==LineType.DELETED)continue;
             String next = lines.get(i).content().strip();
             if (next.isEmpty() || next.startsWith("//")) {
                 continue;

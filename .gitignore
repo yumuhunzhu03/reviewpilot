@@ -6,3 +6,7 @@ target/
 .env
 *.log
 .DS_Store
+
+# Vendor security binary artifacts (fetch/verify before container build)
+patches/mysql/*/*.rpm
+patches/mysql/*/*.partial

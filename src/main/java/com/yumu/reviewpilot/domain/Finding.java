@@ -66,12 +66,12 @@ public class Finding {
         this.ruleId = ruleId;
         this.source = source;
         this.severity = severity;
-        this.filePath = filePath;
+        this.filePath = com.yumu.reviewpilot.config.SecretRedactor.cap(filePath,1024);
         this.lineNumber = lineNumber;
-        this.title = title;
-        this.message = message;
-        this.evidence = evidence;
-        this.suggestion = suggestion;
+        this.title = com.yumu.reviewpilot.config.SecretRedactor.cap(title,255);
+        this.message = com.yumu.reviewpilot.config.SecretRedactor.cap(message,2000);
+        this.evidence = com.yumu.reviewpilot.config.SecretRedactor.cap(evidence,1000);
+        this.suggestion = com.yumu.reviewpilot.config.SecretRedactor.cap(suggestion,1000);
         this.createdAt = Instant.now();
     }
 
@@ -92,7 +92,7 @@ public class Finding {
     }
 
     public String getFilePath() {
-        return filePath;
+        return com.yumu.reviewpilot.config.SecretRedactor.redact(filePath);
     }
 
     public Integer getLineNumber() {
@@ -100,19 +100,19 @@ public class Finding {
     }
 
     public String getTitle() {
-        return title;
+        return com.yumu.reviewpilot.config.SecretRedactor.redact(title);
     }
 
     public String getMessage() {
-        return message;
+        return com.yumu.reviewpilot.config.SecretRedactor.redact(message);
     }
 
     public String getEvidence() {
-        return evidence;
+        return com.yumu.reviewpilot.config.SecretRedactor.redact(evidence);
     }
 
     public String getSuggestion() {
-        return suggestion;
+        return com.yumu.reviewpilot.config.SecretRedactor.redact(suggestion);
     }
 
     public Instant getCreatedAt() {

@@ -1,15 +1,20 @@
 services:
   db:
-    image: mysql:8.4
+    image: reviewpilot-mysql-minimal:ol9-20261231
+    build:
+      context: .
+      dockerfile: Dockerfile.mysql
     environment:
       MYSQL_DATABASE: reviewpilot
       MYSQL_USER: reviewpilot
-      MYSQL_PASSWORD: reviewpilot
-      MYSQL_ROOT_PASSWORD: rootpassword
-    ports:
-      - "3306:3306"
+      MYSQL_PASSWORD: ${DB_PASSWORD:?Set a random DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set a random MYSQL_ROOT_PASSWORD}
+    volumes:
+      - reviewpilot-data:/var/lib/mysql
+    networks:
+      - database
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-ureviewpilot", "-previewpilot"]
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -22,6 +27,46 @@ services:
     environment:
       DB_URL: jdbc:mysql://db:3306/reviewpilot?serverTimezone=UTC&useSSL=false&allowPublicKeyRetrieval=true
       DB_USERNAME: reviewpilot
-      DB_PASSWORD: reviewpilot
+      DB_PASSWORD: ${DB_PASSWORD:?Set a random DB_PASSWORD}
+      SERVER_ADDRESS: 0.0.0.0
+      REVIEWPILOT_ADMIN_TOKEN: ${REVIEWPILOT_ADMIN_TOKEN:?Set a long random admin token}
+      REVIEWPILOT_READ_TOKEN: ${REVIEWPILOT_READ_TOKEN:-}
+      REVIEWPILOT_ALLOWED_REPOS: ${REVIEWPILOT_ALLOWED_REPOS:-}
+      REVIEWPILOT_LOCAL_MODEL_ENABLED: ${REVIEWPILOT_LOCAL_MODEL_ENABLED:-false}
+      REVIEWPILOT_MODEL_REPOS: ${REVIEWPILOT_MODEL_REPOS:-}
+      REVIEWPILOT_LIMITS_ACTIVE: ${REVIEWPILOT_LIMITS_ACTIVE:-100}
+      REVIEWPILOT_LIMITS_STORED: ${REVIEWPILOT_LIMITS_STORED:-1000}
+      REVIEWPILOT_LIMITS_IDENTITY_ROWS: ${REVIEWPILOT_LIMITS_IDENTITY_ROWS:-100000}
+      REVIEWPILOT_LIMITS_WEBHOOK_ACTIVE: ${REVIEWPILOT_LIMITS_WEBHOOK_ACTIVE:-100}
+      REVIEWPILOT_LIMITS_WEBHOOK_ROWS: ${REVIEWPILOT_LIMITS_WEBHOOK_ROWS:-10000}
+      LLM_ENABLED: ${LLM_ENABLED:-false}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://api.deepseek.com}
+      LLM_MODEL: ${LLM_MODEL:-deepseek-chat}
+      LLM_DAILY_TOKEN_LIMIT: ${LLM_DAILY_TOKEN_LIMIT:-0}
+      LLM_TASK_TOKEN_LIMIT: ${LLM_TASK_TOKEN_LIMIT:-0}
+      LLM_DAILY_ATTEMPT_LIMIT: ${LLM_DAILY_ATTEMPT_LIMIT:-0}
+      LLM_TASK_ATTEMPT_LIMIT: ${LLM_TASK_ATTEMPT_LIMIT:-0}
+      LLM_MAX_OUTPUT_TOKENS: ${LLM_MAX_OUTPUT_TOKENS:-512}
+      REVIEWPILOT_EVALUATION_ENABLED: ${REVIEWPILOT_EVALUATION_ENABLED:-false}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      GITHUB_WEBHOOK_SECRET: ${GITHUB_WEBHOOK_SECRET:-}
+      REVIEWPILOT_WRITEBACK_ENABLED: ${REVIEWPILOT_WRITEBACK_ENABLED:-false}
+      REVIEWPILOT_AUTO_WRITEBACK_ENABLED: ${REVIEWPILOT_AUTO_WRITEBACK_ENABLED:-false}
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: ["/tmp"]
+    networks:
+      - database
+      - gateway
+
+networks:
+  database:
+    internal: true
+  gateway:
+
+volumes:
+  reviewpilot-data:

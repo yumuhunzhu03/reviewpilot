@@ -25,13 +25,14 @@ public record PullRequestRef(String owner, String repo, int number) {
         }
         String host = uri.getHost();
         if (!"https".equalsIgnoreCase(uri.getScheme())
-                || host == null
+                || uri.getUserInfo()!=null || uri.getPort()!=-1 || uri.getQuery()!=null || uri.getFragment()!=null || host == null
                 || !(host.equalsIgnoreCase("github.com") || host.equalsIgnoreCase("www.github.com"))) {
             throw new IllegalArgumentException("Only https://github.com pull request URLs are supported");
         }
+        if(!uri.getPath().equals(uri.getRawPath()))throw new IllegalArgumentException("Encoded PR paths not allowed");
         String[] parts = uri.getPath().split("/");
         // ["", owner, repo, "pull", number, ...optional tab]
-        if (parts.length < 5 || !"pull".equals(parts[3])) {
+        if (parts.length < 5 || parts.length>6 || !"pull".equals(parts[3]) || (parts.length==6&&!java.util.Set.of("files","commits","checks","conversation").contains(parts[5])) || !parts[4].matches("[0-9]{1,10}")) {
             throw new IllegalArgumentException(
                     "Expected a URL like https://github.com/owner/repo/pull/123");
         }

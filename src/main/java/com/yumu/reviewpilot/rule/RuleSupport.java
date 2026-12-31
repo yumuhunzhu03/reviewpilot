@@ -32,7 +32,7 @@ final class RuleSupport {
     }
 
     static String evidence(String content) {
-        String trimmed = content.strip();
+        String trimmed = com.yumu.reviewpilot.config.SecretRedactor.redact(content).strip();
         return trimmed.length() <= 240 ? trimmed : trimmed.substring(0, 240) + "...";
     }
 }

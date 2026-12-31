@@ -17,7 +17,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class DiffParser {
 
-    private static final Pattern GIT_HEADER = Pattern.compile("^diff --git a/(.+) b/(.+)$");
+    private static final Pattern GIT_HEADER = Pattern.compile("^diff --git (\"(?:[^\"\\\\]|\\\\.)*\"|a/.+?) (\"(?:[^\"\\\\]|\\\\.)*\"|b/.+)$");
     private static final Pattern HUNK_HEADER = Pattern.compile(
             "^@@ -(\\d+)(?:,(\\d+))? \\+(\\d+)(?:,(\\d+))? @@(.*)$");
 
@@ -31,6 +31,7 @@ public class DiffParser {
         HunkBuilder currentHunk = null;
 
         String[] lines = diffText.replace("\r\n", "\n").replace('\r', '\n').split("\n", -1);
+        if(lines.length>20_001)throw new DiffLimitException("Diff exceeds 20000 lines");
         for (int i = 0; i < lines.length; i++) {
             String rawLine = lines[i];
             if (i == lines.length - 1 && rawLine.isEmpty()) {
@@ -41,12 +42,13 @@ public class DiffParser {
                 finishHunk(currentFile, currentHunk);
                 currentHunk = null;
                 currentFile = new FileBuilder();
-                currentFile.oldPath = gitMatcher.group(1);
-                currentFile.newPath = gitMatcher.group(2);
+                currentFile.oldPath = normalizePath(gitMatcher.group(1),"a/");
+                currentFile.newPath = normalizePath(gitMatcher.group(2),"b/");
                 files.add(currentFile);
                 continue;
             }
 
+            if (rawLine.startsWith("diff --git "))throw new DiffParseException("Unsupported git file header");
             if (rawLine.startsWith("--- ") && (currentFile == null || currentHunk == null)) {
                 if (currentFile == null || !currentFile.hunks.isEmpty()) {
                     currentFile = new FileBuilder();
@@ -73,12 +75,12 @@ public class DiffParser {
                 continue;
             }
             if (rawLine.startsWith("rename from ")) {
-                currentFile.oldPath = rawLine.substring("rename from ".length()).trim();
+                currentFile.oldPath = normalizePath(rawLine.substring("rename from ".length()).trim(),"");
                 currentFile.renamed = true;
                 continue;
             }
             if (rawLine.startsWith("rename to ")) {
-                currentFile.newPath = rawLine.substring("rename to ".length()).trim();
+                currentFile.newPath = normalizePath(rawLine.substring("rename to ".length()).trim(),"");
                 currentFile.renamed = true;
                 continue;
             }
@@ -91,11 +93,12 @@ public class DiffParser {
             if (hunkMatcher.matches()) {
                 finishHunk(currentFile, currentHunk);
                 currentHunk = new HunkBuilder(
-                        Integer.parseInt(hunkMatcher.group(1)),
+                        boundedNumber(hunkMatcher.group(1)),
                         parseCount(hunkMatcher.group(2)),
-                        Integer.parseInt(hunkMatcher.group(3)),
+                        boundedNumber(hunkMatcher.group(3)),
                         parseCount(hunkMatcher.group(4)),
                         rawLine);
+                if(!currentHunk.hasRemaining()){finishHunk(currentFile,currentHunk);currentHunk=null;}
                 continue;
             }
 
@@ -116,26 +119,56 @@ public class DiffParser {
         if (files.isEmpty()) {
             throw new DiffParseException("No file changes found in diff");
         }
+        if(files.size()>1000)throw new DiffLimitException("Diff exceeds 1000 files");
         return new ParsedDiff(files.stream().map(FileBuilder::build).toList());
     }
 
     private static int parseCount(String value) {
-        return value == null ? 1 : Integer.parseInt(value);
+        return value == null ? 1 : boundedNumber(value);
     }
 
-    private static String normalizePath(String path, String prefix) {
-        String cleaned = path;
-        int tab = cleaned.indexOf('\t');
-        if (tab >= 0) {
-            cleaned = cleaned.substring(0, tab);
+    private static int boundedNumber(String value){
+        try{int n=Integer.parseInt(value);if(n<0||n>100_000_000)throw new NumberFormatException();return n;}
+        catch(NumberFormatException e){throw new DiffParseException("Diff line number or count out of range");}
+    }
+    private static String normalizePath(String path,String prefix) {
+        String cleaned=path;
+        if(!cleaned.startsWith("\"")){
+            int tab=cleaned.indexOf('\t');
+            if(tab>=0)cleaned=cleaned.substring(0,tab);
+        }else{
+            int end=1;
+            while(end<cleaned.length()){
+                if(cleaned.charAt(end)=='\\'){end+=2;continue;}
+                if(cleaned.charAt(end)=='"')break;
+                end++;
+            }
+            if(end>=cleaned.length())throw new DiffParseException("Unclosed quoted path");
+            cleaned=decodeQuoted(cleaned.substring(1,end));
         }
-        if (cleaned.length() >= 2 && cleaned.startsWith("\"") && cleaned.endsWith("\"")) {
-            cleaned = cleaned.substring(1, cleaned.length() - 1);
+        if(cleaned.equals("/dev/null"))return null;
+        if(!prefix.isEmpty()&&cleaned.startsWith(prefix))cleaned=cleaned.substring(prefix.length());
+        if(cleaned.isEmpty()||cleaned.length()>1024||cleaned.startsWith("/")||java.util.Arrays.asList(cleaned.split("/")).contains("..")||cleaned.chars().anyMatch(c->c<32||c==127))throw new DiffParseException("Invalid or unsupported file path");
+        return cleaned;
+    }
+    private static String decodeQuoted(String encoded){
+        java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();
+        for(int i=0;i<encoded.length();){
+            if(encoded.charAt(i)!='\\'){int cp=encoded.codePointAt(i);out.writeBytes(new String(Character.toChars(cp)).getBytes(java.nio.charset.StandardCharsets.UTF_8));i+=Character.charCount(cp);continue;}
+            i++;
+            if(i>=encoded.length())throw new DiffParseException("Incomplete path escape");
+            char c=encoded.charAt(i++);
+            if(c>='0'&&c<='7'){
+                int n=c-'0';int count=1;while(count<3&&i<encoded.length()&&encoded.charAt(i)>='0'&&encoded.charAt(i)<='7'){n=n*8+encoded.charAt(i++)-'0';count++;}
+                if(count!=3||n>255)throw new DiffParseException("Invalid octal path escape");
+                out.write(n);
+            }else{
+                int n=switch(c){case 'a'->7;case 'b'->8;case 't'->9;case 'n'->10;case 'v'->11;case 'f'->12;case 'r'->13;case '\\'->92;case '"'->34;default->-1;};
+                if(n<0)throw new DiffParseException("Invalid quoted path escape");out.write(n);
+            }
         }
-        if (cleaned.equals("/dev/null")) {
-            return null;
-        }
-        return cleaned.startsWith(prefix) ? cleaned.substring(prefix.length()) : cleaned;
+        try{return java.nio.charset.StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(out.toByteArray())).toString();}
+        catch(java.nio.charset.CharacterCodingException e){throw new DiffParseException("Path is not valid UTF-8");}
     }
 
     private static void finishHunk(FileBuilder file, HunkBuilder hunk) {
@@ -154,6 +187,7 @@ public class DiffParser {
         private final List<ParsedHunk> hunks = new ArrayList<>();
 
         private ParsedFile build() {
+            if(oldPath==null&&newPath==null)throw new DiffParseException("File paths missing");
             ChangeType type;
             if (binary) {
                 type = ChangeType.BINARY;
@@ -209,7 +243,7 @@ public class DiffParser {
                 consumedOld++;
                 consumedNew++;
             } else {
-                throw new DiffParseException("Unexpected diff line inside hunk: " + rawLine);
+                throw new DiffParseException("Unexpected diff line inside hunk");
             }
             if (consumedOld > oldCount || consumedNew > newCount) {
                 throw new DiffParseException("Hunk line count exceeds header: " + header);

@@ -1,10 +1,19 @@
+server:
+  address: ${SERVER_ADDRESS:127.0.0.1}
+  tomcat:
+    connection-timeout: 10s
+    keep-alive-timeout: 10s
 spring:
+  task:
+    scheduling:
+      pool:
+        size: 4
   application:
     name: reviewpilot
   datasource:
     url: ${DB_URL:jdbc:mysql://localhost:3306/reviewpilot?serverTimezone=UTC&useSSL=false&allowPublicKeyRetrieval=true}
     username: ${DB_USERNAME:reviewpilot}
-    password: ${DB_PASSWORD:reviewpilot}
+    password: ${DB_PASSWORD:}
   jpa:
     hibernate:
       ddl-auto: validate
@@ -27,8 +36,29 @@ management:
       show-details: never
 
 reviewpilot:
+  security:
+    admin-token: ${REVIEWPILOT_ADMIN_TOKEN:}
+    read-token: ${REVIEWPILOT_READ_TOKEN:}
+    local-model-enabled: ${REVIEWPILOT_LOCAL_MODEL_ENABLED:false}
+    local-demo: ${REVIEWPILOT_LOCAL_DEMO:false}
+    allowed-repositories: ${REVIEWPILOT_ALLOWED_REPOS:}
+    model-repositories: ${REVIEWPILOT_MODEL_REPOS:}
+    evaluation-enabled: ${REVIEWPILOT_EVALUATION_ENABLED:false}
+  limits:
+    active: ${REVIEWPILOT_LIMITS_ACTIVE:100}
+    stored: ${REVIEWPILOT_LIMITS_STORED:1000}
+    identity-rows: ${REVIEWPILOT_LIMITS_IDENTITY_ROWS:100000}
+    webhook-active: ${REVIEWPILOT_LIMITS_WEBHOOK_ACTIVE:100}
+    webhook-rows: ${REVIEWPILOT_LIMITS_WEBHOOK_ROWS:10000}
+  budget:
+    daily-tokens: ${LLM_DAILY_TOKEN_LIMIT:0}
+    task-tokens: ${LLM_TASK_TOKEN_LIMIT:0}
+    daily-attempts: ${LLM_DAILY_ATTEMPT_LIMIT:0}
+    task-attempts: ${LLM_TASK_ATTEMPT_LIMIT:0}
+    concurrency: ${LLM_MAX_CONCURRENCY:1}
+    max-output-tokens: ${LLM_MAX_OUTPUT_TOKENS:512}
   llm:
-    enabled: ${LLM_ENABLED:true}
+    enabled: ${LLM_ENABLED:false}
     api-key: ${LLM_API_KEY:}
     base-url: ${LLM_BASE_URL:https://api.deepseek.com}
     model: ${LLM_MODEL:deepseek-chat}
@@ -44,3 +74,4 @@ reviewpilot:
     max-diff-bytes: ${GITHUB_MAX_DIFF_BYTES:2000000}
     webhook-secret: ${GITHUB_WEBHOOK_SECRET:}
     writeback-enabled: ${REVIEWPILOT_WRITEBACK_ENABLED:false}
+    auto-writeback-enabled: ${REVIEWPILOT_AUTO_WRITEBACK_ENABLED:false}

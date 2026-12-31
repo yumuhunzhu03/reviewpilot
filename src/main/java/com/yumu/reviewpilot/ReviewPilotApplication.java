@@ -8,7 +8,8 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.scheduling.annotation.EnableAsync;
 
 @EnableAsync
-@EnableConfigurationProperties({LlmProperties.class, GitHubProperties.class})
+@org.springframework.scheduling.annotation.EnableScheduling
+@EnableConfigurationProperties({LlmProperties.class, GitHubProperties.class, com.yumu.reviewpilot.config.SecurityProperties.class, com.yumu.reviewpilot.config.LlmBudgetProperties.class})
 @SpringBootApplication
 public class ReviewPilotApplication {
 

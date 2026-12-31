@@ -19,6 +19,7 @@ public class SecretLeakRule implements ReviewRule {
     }
 
     private static final List<SecretPattern> PATTERNS = List.of(
+            new SecretPattern("credential", Pattern.compile(Pattern.quote(com.yumu.reviewpilot.config.SecretRedactor.MARKER))),
             new SecretPattern("private key", Pattern.compile("-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----")),
             new SecretPattern("AWS access key", Pattern.compile("\\bAKIA[0-9A-Z]{16}\\b")),
             new SecretPattern("GitHub token", Pattern.compile("\\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9_]{20,}\\b|\\bgithub_pat_[A-Za-z0-9_]{20,}\\b")),
@@ -27,9 +28,6 @@ public class SecretLeakRule implements ReviewRule {
             new SecretPattern("bearer token", Pattern.compile("(?i)\\bBearer\\s+[A-Za-z0-9._~+/=-]{16,}"))
     );
 
-    private static final List<String> PLACEHOLDER_MARKERS = List.of(
-            "${", "getenv", "system.getenv", "example", "placeholder", "changeme",
-            "your-", "your_", "xxxx", "dummy", "sample", "test-key", "fake");
 
     @Override
     public String id() {
@@ -40,9 +38,8 @@ public class SecretLeakRule implements ReviewRule {
     public List<FindingDraft> inspect(ParsedDiff diff) {
         return diff.files().stream()
                 .flatMap(RuleSupport::addedLines)
-                .filter(line -> !isPlaceholder(line.content()))
                 .flatMap(line -> PATTERNS.stream()
-                        .filter(pattern -> pattern.pattern().matcher(line.content()).find())
+                        .filter(pattern -> hasRealMatch(pattern.pattern(),line.content()) || hasRealMatch(pattern.pattern(),com.yumu.reviewpilot.config.SecretRedactor.redact(line.content())))
                         .findFirst()
                         .map(pattern -> new FindingDraft(
                                 id(),
@@ -58,19 +55,19 @@ public class SecretLeakRule implements ReviewRule {
                 .toList();
     }
 
-    private static boolean isPlaceholder(String content) {
-        String lower = content.toLowerCase(Locale.ROOT);
-        return PLACEHOLDER_MARKERS.stream().anyMatch(lower::contains);
+    private static boolean hasRealMatch(Pattern pattern,String line) {
+        var matcher=pattern.matcher(line);
+        while(matcher.find()){
+            String match=matcher.group();
+            if(match.contains(com.yumu.reviewpilot.config.SecretRedactor.MARKER))return true;
+            int first=match.indexOf('"'),last=match.lastIndexOf('"');
+            if(first<0){first=match.indexOf((char)39);last=match.lastIndexOf((char)39);}
+            String value=first>=0&&last>first?match.substring(first+1,last).toLowerCase(Locale.ROOT):"";
+            if(value.startsWith("${")||java.util.Set.of("example","placeholder","changeme","dummy","sample","fake","test-key","your-api-key","your_api_key").contains(value))continue;
+            return true;
+        }
+        return false;
     }
 
-    static String redact(String content) {
-        String redacted = content
-                .replaceAll("(?i)(api[_-]?key|secret[_-]?key|access[_-]?token|auth[_-]?token|password|passwd|pwd)(\\s*[:=]\\s*)[\"'][^\"']*[\"']",
-                        "$1$2\"***\"")
-                .replaceAll("\\bAKIA[0-9A-Z]{16}\\b", "AKIA***")
-                .replaceAll("\\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9_]{20,}\\b", "gh*_***")
-                .replaceAll("\\bgithub_pat_[A-Za-z0-9_]{20,}\\b", "github_pat_***")
-                .replaceAll("(?i)\\bBearer\\s+[A-Za-z0-9._~+/=-]{16,}", "Bearer ***");
-        return RuleSupport.evidence(redacted);
-    }
+    static String redact(String content) { return RuleSupport.evidence(com.yumu.reviewpilot.config.SecretRedactor.redact(content)); }
 }
