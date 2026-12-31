@@ -36,3 +36,16 @@ Clients should handle PARTIAL and HTTP 429, use list results for navigation and 
 4. To roll back, stop the candidate and restore the matching pre-upgrade database and application together. Account separately for writes since the backup.
 
 Before deployment, verify the target architecture, image vulnerability reports, TLS, access controls and restore procedure. The [historical benchmark](evaluation.md) sampled model-only and hybrid runs independently. It cannot establish a paired improvement or a new score for this candidate.
+
+## Container verification
+
+The database build verifies the Oracle packages and removes the optional Shell from the preparation stage. The entrypoint starts directly as mysql, so it does not use gosu. A fresh final stage receives one filesystem layer and the RPM database. Initialization scripts that depend on mysqlsh or root ownership changes are unsupported. Check restored data directory permissions before starting the service.
+
+After building Compose images, check the exact local images on each target architecture with Docker Scout. A nonzero exit or incomplete scan blocks release.
+
+```sh
+docker compose build
+docker scout cves --only-severity critical,high --exit-code local://reviewpilot-mysql-minimal:ol9-20261231
+```
+
+For the application, use the same scan command with the app image tag printed by Compose. Refresh the pinned image digests and repeat migration, HTTP and restart checks when rebuilding for a new release.

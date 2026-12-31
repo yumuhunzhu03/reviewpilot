@@ -1,6 +1,26 @@
-FROM mysql:8.4@sha256:40cbe63f35f4ebcf8261d4bf3eceabce8a7d0043fef38b36315206a0c91a60ea
+FROM mysql:8.4@sha256:40cbe63f35f4ebcf8261d4bf3eceabce8a7d0043fef38b36315206a0c91a60ea AS server
 ARG TARGETARCH
 COPY patches/mysql/${TARGETARCH}/ /tmp/reviewpilot-oracle/
 COPY --chmod=0755 scripts/install-mysql-patches.sh /tmp/reviewpilot-patch
 RUN /tmp/reviewpilot-patch "$TARGETARCH" /tmp/reviewpilot-oracle && \
     rm -rf /tmp/reviewpilot-oracle /tmp/reviewpilot-patch && mysql --version
+# The standard entrypoint uses gosu only for its root-to-mysql transition.
+# This service starts as mysql. Keep the server, classic client, RPM inventory
+# and vendor entrypoint. Remove the optional Shell via RPM before exporting.
+RUN set -eux; \
+    rpm -e mysql-shell; \
+    rm -rf /usr/lib/mysqlsh; \
+    test -x /usr/local/bin/gosu; \
+    rm /usr/local/bin/gosu; \
+    mkdir -p /var/lib/mysql /var/run/mysqld; \
+    chown mysql:mysql /var/lib/mysql /var/run/mysqld; \
+    mysqladmin --version && mysqld --version
+
+# No parent filesystem layers from the preparation stage reach the final image.
+FROM scratch
+COPY --from=server / /
+USER mysql:mysql
+VOLUME ["/var/lib/mysql"]
+EXPOSE 3306
+ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
+CMD ["mysqld"]

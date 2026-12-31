@@ -118,12 +118,14 @@ Use an isolated fresh database for anonymous loopback demos, never behind a publ
 
 ## Run with Docker Compose
 
+Supply random DB_PASSWORD and MYSQL_ROOT_PASSWORD values plus a long random REVIEWPILOT_ADMIN_TOKEN before starting Compose.
+
 ```bash
 python3 scripts/fetch-mysql-patches.py
 docker compose up --build
 ```
 
-MySQL is built from the pinned official base; exact Oracle RPMs must pass SHA-256 and trusted vendor signature checks or the build stops. These fix the reviewed SQLite/shadow package versions only; perform an updated image vulnerability scan before public deployment. The binaries are not included in Git. This requires random DB passwords and a long random admin token in your local environment. MySQL is isolated on an internal network and persisted in a named volume. The application binds to loopback, not all host interfaces. Back up the volume before upgrades. The container defaults to offline model review and dry-run write-back.
+The application uses digest-pinned Maven and Eclipse Temurin 21 Jammy images. MySQL is built from the pinned official base; exact Oracle RPMs must pass SHA-256 and trusted vendor signature checks or the build stops. These fix the reviewed SQLite/shadow package versions only; perform an updated image vulnerability scan before public deployment. The binaries are not included in Git. The final database image runs as mysql (UID 999) and includes the server, classic client and vendor entrypoint. It omits MySQL Shell and the root-only privilege switch. Use a new named volume or verify ownership on an isolated restored copy before upgrading. MySQL is isolated on an internal network and persisted in a named volume. The application binds to loopback, not all host interfaces. Back up the volume before upgrades. The container defaults to offline model review and dry-run write-back.
 
 ## License
 

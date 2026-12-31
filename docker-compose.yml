@@ -1,6 +1,6 @@
 services:
   db:
-    image: reviewpilot-mysql-patched:ol9-20261229
+    image: reviewpilot-mysql-minimal:ol9-20261231
     build:
       context: .
       dockerfile: Dockerfile.mysql
