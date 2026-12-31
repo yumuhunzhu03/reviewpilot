@@ -7,6 +7,7 @@ RUN mvn -q -DskipTests package
 
 FROM eclipse-temurin:21-jre
 WORKDIR /app
-COPY --from=build /app/target/reviewpilot-0.1.0-SNAPSHOT.jar app.jar
+COPY --from=build --chown=10001:10001 /app/target/reviewpilot-0.1.0-SNAPSHOT.jar app.jar
+USER 10001:10001
 EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "app.jar"]

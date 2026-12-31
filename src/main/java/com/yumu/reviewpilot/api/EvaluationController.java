@@ -20,9 +20,10 @@ public class EvaluationController {
     }
 
     private final EvaluationRunner runner;
+    private final com.yumu.reviewpilot.config.SecurityProperties access;
 
-    public EvaluationController(EvaluationRunner runner) {
-        this.runner = runner;
+    public EvaluationController(EvaluationRunner runner,com.yumu.reviewpilot.config.SecurityProperties access) {
+        this.runner = runner;this.access=access;
     }
 
     @GetMapping("/dataset")
@@ -42,10 +43,19 @@ public class EvaluationController {
      * Runs the evaluation synchronously. RULES is instant; LLM and HYBRID
      * make one model call per case, so they take longer and cost tokens.
      */
+    @PostMapping("/capture")
+    public com.yumu.reviewpilot.evaluation.EvaluationCapture capture(){
+        if(!access.evaluationEnabled())throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN,"Paid evaluation disabled");
+        return runner.capture();
+    }
+    @PostMapping("/replay")
+    public com.yumu.reviewpilot.evaluation.PairedEvaluation replay(@RequestBody com.yumu.reviewpilot.evaluation.EvaluationCapture capture){return runner.replay(capture);}
+
     @PostMapping("/run")
     public EvaluationResult run(@RequestBody(required = false) RunEvaluationRequest request) {
         EvaluationMode mode = request == null || request.mode() == null
                 ? EvaluationMode.RULES : request.mode();
+        if (mode != EvaluationMode.RULES && !access.evaluationEnabled()) throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN, "Paid evaluation disabled");
         return runner.run(mode);
     }
 }

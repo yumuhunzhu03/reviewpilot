@@ -21,15 +21,19 @@
 </head>
 <body>
   <h1>ReviewPilot</h1>
-  <p>Review a GitHub pull request or paste a unified diff. Deterministic rules plus an optional LLM reviewer (set LLM_API_KEY to enable) check the change; LLM findings are validated against the diff before they are shown.</p>
+  <p><label>Access token <input id="accessToken" type="password" autocomplete="off" placeholder="Server-issued token"></label> (held in this page only)</p>
+  <p><label>Existing review ID <input id="resumeId" type="text"></label> <button id="resume">Resume review</button> <button id="cancel" disabled>Stop polling</button></p>
+  <p>Review a GitHub pull request or paste a unified diff. Local diffs run rules by default; external model transfer requires separate server and per-job approval. Model findings are validated against the diff.</p>
   <input type="url" id="prUrl" placeholder="https://github.com/owner/repo/pull/123">
   <br>
   <button id="submitPr">Review pull request</button>
   <p class="meta">Private repositories require GITHUB_TOKEN in the server environment.</p>
   <textarea id="diff" placeholder="diff --git a/A.java b/A.java&#10;--- a/A.java&#10;+++ b/A.java&#10;@@ -1 +1 @@&#10;-class A {}&#10;+class A { int x; }"></textarea>
   <br>
+  <label><input type="checkbox" id="localModel"> Also send this redacted local diff to the configured external model (requires independent server permission; do not select for unauthorized private code)</label><br>
   <button id="submit">Submit diff</button>
-  <h2 id="summary">No job submitted yet.</h2>
+  <button id="retryModel" disabled>Retry failed model review</button>
+  <h2 id="summary" aria-live="polite">No job submitted yet.</h2>
   <div id="findings"></div>
   <details>
     <summary>Raw JSON</summary>
@@ -57,8 +61,15 @@
       const writeback = data.writebackStatus && data.writebackStatus !== 'NOT_REQUESTED' ? ` · Write-back: ${data.writebackStatus}` : '';
       summary.textContent = `Status: ${data.status}` + source + (countText ? ` · ${countText}` : '') + llm + writeback;
       const items = data.findings || [];
+      const incomplete = ['PENDING','RUNNING','FAILED','PARTIAL'].includes(data.status);
+      const error = data.errorMessage || (data.llm && data.llm.errorMessage) || data.writebackError;
+      if (error) summary.textContent += ' · ' + error;
+      if (data.omittedRuleFindings > 0) summary.textContent += ` · ${data.omittedRuleFindings} additional rule findings omitted`;
+      if (data.archived) summary.textContent += ' · Archived (detail removed)';
+      latest = data;
+      retryModel.disabled = true;
       findings.innerHTML = items.length === 0
-        ? '<p>No findings.</p>'
+        ? (data.archived ? '<p>Archived details are no longer retained.</p>' : incomplete ? '<p>Review not fully completed; no complete findings report yet.</p>' : '<p>No findings in completed review.</p>')
         : items.map(f => `
           <article class="finding ${escapeHtml(f.severity)}">
             <strong>${escapeHtml(f.severity)} · ${escapeHtml(f.title)}</strong>
@@ -69,44 +80,81 @@
           </article>`).join('');
     }
 
-    async function poll(id) {
-      for (let i = 0; i < 30; i++) {
-        const response = await fetch(`/api/reviews/${id}`);
-        const data = await response.json();
-        render(data);
-        if (data.status === 'COMPLETED' || data.status === 'FAILED') return;
-        await new Promise(resolve => setTimeout(resolve, 500));
-      }
+    let generation = 0;
+    let latest = null;
+    const retryModel=document.getElementById("retryModel");
+    const canRetry=()=>latest&&!latest.archived&&latest.llm?.status==="FAILED"&&!["QUEUED","SENDING","UNCERTAIN"].includes(latest.writebackStatus)&&["PARTIAL","COMPLETED"].includes(latest.status);
+    let controller = null;
+    const cancel = document.getElementById("cancel");
+    const tokenField = document.getElementById('accessToken');
+    const resumeId = document.getElementById('resumeId');
+    const buttons = ['submitPr', 'submit', 'resume'].map(id => document.getElementById(id));
+    function headers(json = false) {
+      const h = json ? {'Content-Type': 'application/json'} : {};
+      if (tokenField.value.trim()) h.Authorization = 'Bearer ' + tokenField.value.trim();
+      return h;
     }
-
-    document.getElementById('submitPr').addEventListener('click', async () => {
-      const pullRequestUrl = document.getElementById('prUrl').value;
-      summary.textContent = 'Fetching pull request…';
-      const response = await fetch('/api/reviews/github-pr', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({pullRequestUrl})
-      });
-      const data = await response.json();
-      if (!response.ok) {
-        summary.textContent = data.error || 'Failed to fetch pull request.';
-        result.textContent = JSON.stringify(data, null, 2);
-        return;
+    async function request(url, options = {}) {
+      const operation = controller;
+      const timeout = setTimeout(() => operation.abort(), 90000);
+      try {
+        const response = await fetch(url, {...options,signal:operation.signal});
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || 'HTTP ' + response.status);
+        return data;
+      } finally { clearTimeout(timeout); }
+    }
+    async function poll(id, run) {
+      resumeId.value = id;
+      let delay = 500;
+      const deadline=Date.now()+15*60*1000;
+      while (run === generation && Date.now()<deadline) {
+        const data = await request('/api/reviews/' + encodeURIComponent(id), {headers: headers()});
+        if (run !== generation) return;
+        render(data);
+        if (['COMPLETED','FAILED','PARTIAL'].includes(data.status) && !['QUEUED','SENDING'].includes(data.writebackStatus)) return;
+        await new Promise(resolve => setTimeout(resolve, delay));
+        delay = Math.min(delay * 1.5, 5000);
       }
-      render(data);
-      if (data.id) await poll(data.id);
+      if (run === generation) summary.textContent += " · Polling time limit reached; resume with review ID.";
+    }
+    async function start(action) {
+      const run = ++generation;
+      if(controller)controller.abort();controller=new AbortController();
+      cancel.disabled=false;
+      buttons.forEach(b => b.disabled = true);
+      summary.textContent = 'Loading…';
+      findings.textContent='Waiting for review status…';latest=null;retryModel.disabled=true;
+      try { await action(run); }
+      catch (e) { if (run === generation) summary.textContent = 'Review interrupted: ' + e.message + '. Resume with the review ID if available.'; }
+      finally { if (run === generation) {buttons.forEach(b => b.disabled = false);cancel.disabled=true;retryModel.disabled=!canRetry();} }
+    }
+    document.getElementById('submitPr').addEventListener('click', () => start(async run => {
+      const data = await request('/api/reviews/github-pr', {method:'POST',headers:headers(true),
+        body:JSON.stringify({pullRequestUrl:document.getElementById('prUrl').value})});
+      if(run===generation){render(data); if(data.id) await poll(data.id,run);}
+    }));
+    document.getElementById('submit').addEventListener('click', () => start(async run => {
+      const data = await request('/api/reviews/local-diff', {method:'POST',headers:headers(true),
+        body:JSON.stringify({sourceRef:'web-ui',diffText:document.getElementById('diff').value,useModel:document.getElementById('localModel').checked})});
+      if(run===generation){render(data);if(data.id)await poll(data.id,run);}
+    }));
+    document.getElementById('resume').addEventListener('click', () => {
+      if(!/^[0-9a-fA-F-]{36}$/.test(resumeId.value.trim())){summary.textContent='Enter a review ID first.';return;}
+      start(run => poll(resumeId.value.trim(),run));
     });
-
-    document.getElementById('submit').addEventListener('click', async () => {
-      const diffText = document.getElementById('diff').value;
-      const response = await fetch('/api/reviews/local-diff', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({sourceRef: 'web-ui', diffText})
+    retryModel.addEventListener('click',()=>{
+      if(!canRetry())return;
+      const id=latest.id;
+      start(async run=>{
+        const data=await request('/api/reviews/'+encodeURIComponent(id)+'/retry-model',{method:'POST',headers:headers()});
+        if(run===generation){render(data);await poll(id,run);}
       });
-      const data = await response.json();
-      render(data);
-      if (data.id) await poll(data.id);
+    });
+    cancel.addEventListener('click',() => {
+      generation++;if(controller)controller.abort();
+      buttons.forEach(b=>b.disabled=false);cancel.disabled=true;retryModel.disabled=true;
+      summary.textContent='Polling stopped. The server-side review may still run; resume with the review ID.';
     });
   </script>
 </body>

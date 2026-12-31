@@ -23,7 +23,7 @@ do not flag the repository.
 - `RULES`: deterministic rules only. Instant, no API key needed.
 - `LLM`: LLM reviewer only. One model call per case.
 - `HYBRID`: rules plus LLM, merged exactly as in production (an LLM finding
-  on a line already covered by a rule is dropped).
+  on the same line and explicit rule defect category is dropped in review-v2; the historical review-v1 metric used line-only merge).
 
 ## Matching and metrics
 
@@ -51,6 +51,27 @@ curl -X POST http://localhost:8080/api/evaluations/run \
 curl -X POST http://localhost:8080/api/evaluations/run \
   -H 'Content-Type: application/json' -d '{"mode":"HYBRID"}'
 ```
+
+## Paired evaluation (review-v2)
+
+The measured December 29 table below is historical. This version changes redaction, the model prompt and exact transmitted line verification; the old scores cannot be claimed for the new reviewer.
+
+After authorizing a dedicated budget and enabling live evaluation, capture one batch. The capture contains ordered location/severity/category identifiers, dataset and effective-input fingerprints, per-case status, attempts, tokens, latency, provider response model (with an explicit flag when the provider actually reported it), and separate validation/duplicate/cap counts. It contains no raw prompts, evidence, model prose or real private changes.
+
+```bash
+curl --fail-with-body -X POST http://localhost:8080/api/evaluations/capture \
+  -H "Authorization: Bearer $REVIEWPILOT_ADMIN_TOKEN" -o capture.json
+```
+
+To compare RULES, LLM and HYBRID using the same batch, disable the model or remove its API key, keep the model identifier and request configuration unchanged, and restart. Replay accepts only matching, complete, successful captures with unique case IDs, exact input fingerprints and valid transmitted locations.
+
+```bash
+curl --fail-with-body -X POST http://localhost:8080/api/evaluations/replay \
+  -H "Authorization: Bearer $REVIEWPILOT_ADMIN_TOKEN" \
+  -H 'Content-Type: application/json' --data-binary @capture.json
+```
+
+External capture files are not authenticated evidence: the replay result explicitly reports UNVERIFIED_IMPORTED_CAPTURE. Fingerprints validate configuration and inputs, not the authenticity of observations or billing. Archive capture files with their original execution records and checksums; imported files can be edited. Counters and per-case token amounts are bounded and aggregate token totals use 64-bit arithmetic. A paired result reports capture token/attempt/latency totals once and separate replay time; replay makes zero model calls. A failed capture is never interpreted as an empty successful review. An independent live run with failed cases returns PARTIAL and reports evaluated/failed coverage rather than pretending to cover all 30 cases; provider tokens for failed responses are unknown. Repeated independent completed paired batches are needed to estimate sampling variability. The fixture tests verify replay semantics, not new quality numbers.
 
 ## Results
 

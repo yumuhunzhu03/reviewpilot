@@ -132,4 +132,9 @@ class RuleEngineTest {
         assertThat(findings.getFirst().severity()).isEqualTo(Severity.CRITICAL);
         assertThat(findings.get(1).severity()).isEqualTo(Severity.INFO);
     }
+    @Test void unrelatedPlaceholderAndDeletedTestsDoNotSuppressFindings(){
+        String diff="diff --git a/src/A.java b/src/A.java\n--- a/src/A.java\n+++ b/src/A.java\n@@ -1 +1 @@\n-old\n+String password = \""+"LOCAL"+"AUDITMARKER123\"; // sample\n"+
+                    "diff --git a/src/test/ATest.java b/src/test/ATest.java\ndeleted file mode 100644\n--- a/src/test/ATest.java\n+++ /dev/null\n@@ -1 +0,0 @@\n-test()\n";
+        assertThat(engine.review(parser.parse(diff))).extracting(f->f.ruleId()).contains("secret-leak","missing-tests");
+    }
 }

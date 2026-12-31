@@ -21,6 +21,9 @@ public class GitHubWebhookController {
         this.service = service;
     }
 
+    @org.springframework.web.bind.annotation.GetMapping("/deliveries/{id}")
+    public GitHubWebhookService.WebhookResult delivery(@org.springframework.web.bind.annotation.PathVariable String id){return service.lookup(id);}
+
     @PostMapping
     public ResponseEntity<Map<String, Object>> handle(
             @RequestHeader(value = "X-GitHub-Event", required = false) String event,
@@ -30,6 +33,7 @@ public class GitHubWebhookController {
         GitHubWebhookService.WebhookResult result = service.handle(event, deliveryId, signature, body);
         Map<String, Object> response = new LinkedHashMap<>();
         response.put("status", result.status());
+        response.put("deliveryId", result.deliveryId());
         if (result.jobId() != null) {
             response.put("jobId", result.jobId().toString());
         }

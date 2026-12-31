@@ -6,7 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.yumu.reviewpilot.config.GitHubProperties;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -65,7 +65,7 @@ class GitHubPullRequestClientTest {
         when(httpClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
                 .thenAnswer(invocation -> {
                     requests.add(invocation.getArgument(0));
-                    return requests.size() == 1 ? metadataResponse : diffResponse;
+                    return requests.size() == 2 ? diffResponse : metadataResponse;
                 });
 
         var properties = new GitHubProperties("https://api.github.com", "secret-token", 5_000, 2_000_000, "", false);
@@ -77,7 +77,7 @@ class GitHubPullRequestClientTest {
         assertThat(pr.headSha()).isEqualTo("abc123");
         assertThat(pr.baseSha()).isEqualTo("def456");
         assertThat(pr.diffText()).contains("class A { int x; }");
-        assertThat(requests).hasSize(2);
+        assertThat(requests).hasSize(3);
         assertThat(requests.get(0).uri().toString())
                 .isEqualTo("https://api.github.com/repos/o/r/pulls/9");
         assertThat(requests.get(0).headers().firstValue("Authorization"))
@@ -86,6 +86,34 @@ class GitHubPullRequestClientTest {
                 .contains("application/vnd.github.diff");
     }
 
+    @Test
+    void abortsOversizeStreamAndRejectsChangedPr() throws Exception {
+        var stream=new BoundedBodySubscriber(4);
+        java.util.concurrent.atomic.AtomicBoolean canceled=new java.util.concurrent.atomic.AtomicBoolean();
+        stream.onSubscribe(new java.util.concurrent.Flow.Subscription(){public void request(long n){}public void cancel(){canceled.set(true);}});
+        stream.onNext(java.util.List.of(java.nio.ByteBuffer.wrap(new byte[5])));
+        assertThat(canceled.get()).isTrue();
+        assertThat(stream.getBody().toCompletableFuture().isCompletedExceptionally()).isTrue();
+        HttpClient httpClient=mock(HttpClient.class);
+        var m1=response(200,"{\"head\":{\"sha\":\"one\"},\"base\":{\"sha\":\"x\"}}");
+        var d=response(200,"some diff");
+        var m2=response(200,"{\"head\":{\"sha\":\"two\"},\"base\":{\"sha\":\"x\"}}");
+        when(httpClient.send(any(HttpRequest.class),any(HttpResponse.BodyHandler.class))).thenReturn(m1,d,m2);
+        var client=new GitHubPullRequestClient(new GitHubProperties("https://api.github.com","",5000,2000000,"",false),objectMapper,httpClient);
+        assertThatThrownBy(()->client.fetch(PullRequestRef.parse("https://github.com/o/r/pull/1"))).isInstanceOf(GitHubApiException.class).hasMessageContaining("changed");
+    }
+    @Test void currentRevisionRequiresOpenNonDraftAndExactBaseHeadAndRepository() throws Exception{
+        HttpClient httpClient=mock(HttpClient.class);
+        var valid=response(200,"{\"state\":\"open\",\"draft\":false,\"head\":{\"sha\":\"head\"},\"base\":{\"sha\":\"base\",\"repo\":{\"full_name\":\"octo/demo\"}}}");
+        var draft=response(200,"{\"state\":\"open\",\"draft\":true,\"head\":{\"sha\":\"head\"},\"base\":{\"sha\":\"base\",\"repo\":{\"full_name\":\"octo/demo\"}}}");
+        var stale=response(200,"{\"state\":\"open\",\"draft\":false,\"head\":{\"sha\":\"new-head\"},\"base\":{\"sha\":\"base\",\"repo\":{\"full_name\":\"octo/demo\"}}}");
+        when(httpClient.send(any(HttpRequest.class),any(HttpResponse.BodyHandler.class))).thenReturn(valid,draft,stale);
+        var client=new GitHubPullRequestClient(new GitHubProperties("https://api.github.com","",5000,2000000,"",false),objectMapper,httpClient);
+        PullRequestRef ref=PullRequestRef.parse("https://github.com/octo/demo/pull/1");
+        assertThat(client.matchesCurrentRevision(ref,"head","base")).isTrue();
+        assertThat(client.matchesCurrentRevision(ref,"head","base")).isFalse();
+        assertThat(client.matchesCurrentRevision(ref,"head","base")).isFalse();
+    }
     @Test
     void postsPullRequestComment() throws Exception {
         HttpResponse<String> created = response(201,

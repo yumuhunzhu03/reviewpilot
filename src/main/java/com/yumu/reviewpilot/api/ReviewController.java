@@ -33,32 +33,35 @@ public class ReviewController {
     @PostMapping("/local-diff")
     @ResponseStatus(HttpStatus.CREATED)
     public ReviewJobResponse submitLocalDiff(@Valid @RequestBody CreateLocalDiffReviewRequest request) {
-        ReviewJob job = service.submitLocalDiff(request.sourceRef(), request.diffText());
-        return ReviewJobResponse.from(job, service.getFiles(job.getId()), service.getFindings(job.getId()), service.getLlmCallLog(job.getId()));
+        ReviewJob job = service.submitLocalDiff(request.sourceRef(), request.diffText(),Boolean.TRUE.equals(request.useModel()));
+        return service.detail(job.getId());
     }
 
     @PostMapping("/github-pr")
     @ResponseStatus(HttpStatus.CREATED)
     public ReviewJobResponse submitGitHubPullRequest(@Valid @RequestBody CreateGitHubPrReviewRequest request) {
         ReviewJob job = service.submitGitHubPullRequest(request.pullRequestUrl());
-        return ReviewJobResponse.from(job, service.getFiles(job.getId()), service.getFindings(job.getId()), service.getLlmCallLog(job.getId()));
+        return service.detail(job.getId());
     }
 
     @GetMapping("/{id}")
     public ReviewJobResponse getJob(@PathVariable UUID id) {
-        ReviewJob job = service.getJob(id);
-        return ReviewJobResponse.from(job, service.getFiles(id), service.getFindings(id), service.getLlmCallLog(id));
+        return service.detail(id);
     }
 
     @PostMapping("/{id}/writeback")
     public ReviewJobResponse writeback(@PathVariable UUID id) {
-        ReviewJob job = writebackService.writeback(id);
-        return ReviewJobResponse.from(job, service.getFiles(id), service.getFindings(id), service.getLlmCallLog(id));
+        writebackService.writeback(id);return service.detail(id);
     }
 
+    @PostMapping("/{id}/retry-model")
+    public ReviewJobResponse retryModel(@PathVariable UUID id){service.retryModel(id);return service.detail(id);}
+    @PostMapping("/{id}/archive")
+    public ReviewJobResponse archive(@PathVariable UUID id){service.archive(id);return service.detail(id);}
+
     @GetMapping
-    public Page<ReviewJobResponse> listJobs(
+    public Page<ReviewJobSummary> listJobs(
             @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
-        return service.listJobs(pageable).map(ReviewJobResponse::summary);
+        return service.listJobs(pageable);
     }
 }

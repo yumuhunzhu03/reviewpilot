@@ -51,8 +51,8 @@ public class ReviewFile {
                       int additions, int deletions, int hunkCount, boolean binary) {
         this.id = UUID.randomUUID();
         this.job = job;
-        this.oldPath = oldPath;
-        this.newPath = newPath;
+        this.oldPath = com.yumu.reviewpilot.config.SecretRedactor.cap(oldPath,1024);
+        this.newPath = com.yumu.reviewpilot.config.SecretRedactor.cap(newPath,1024);
         this.changeType = changeType;
         this.additions = additions;
         this.deletions = deletions;
@@ -65,11 +65,11 @@ public class ReviewFile {
     }
 
     public String getOldPath() {
-        return oldPath;
+        return com.yumu.reviewpilot.config.SecretRedactor.redact(oldPath);
     }
 
     public String getNewPath() {
-        return newPath;
+        return com.yumu.reviewpilot.config.SecretRedactor.redact(newPath);
     }
 
     public ChangeType getChangeType() {

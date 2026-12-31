@@ -1,8 +1,8 @@
 package com.yumu.reviewpilot.github;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.yumu.reviewpilot.config.GitHubProperties;
 import java.io.IOException;
 import java.net.URI;
@@ -46,6 +46,8 @@ public class GitHubPullRequestClient {
         URI endpoint = pullRequestUri(ref);
         JsonNode metadata = getJson(endpoint);
         String diff = getDiff(endpoint);
+        JsonNode after=getJson(endpoint);
+        if(!metadata.path("head").path("sha").asText("").equals(after.path("head").path("sha").asText("")) || !metadata.path("base").path("sha").asText("").equals(after.path("base").path("sha").asText("")))throw new GitHubApiException("PR changed during retrieval; retry",422);
         if (diff.isBlank()) {
             throw new GitHubApiException("Pull request has no diff to review", 422);
         }
@@ -55,14 +57,26 @@ public class GitHubPullRequestClient {
         }
         String title = metadata.path("title").asText("");
         return new GitHubPullRequest(
-                ref.repositoryFullName(),
+                metadata.path("base").path("repo").path("full_name").asText(ref.repositoryFullName()),
                 ref.number(),
                 ref.canonicalUrl(),
                 title.length() <= 512 ? title : title.substring(0, 512),
-                metadata.path("state").asText(""),
+                after.path("state").asText(""),
                 metadata.path("head").path("sha").asText(""),
                 metadata.path("base").path("sha").asText(""),
-                diff);
+                diff,after.path("draft").asBoolean(false));
+    }
+
+    /** Check the exact current open, non-draft PR revision immediately before sending.
+     * This narrows (but cannot atomically eliminate) the GitHub GET-to-POST race. */
+    public boolean matchesCurrentRevision(PullRequestRef ref,String head,String base){
+        JsonNode current=getJson(pullRequestUri(ref));
+        return head!=null&&!head.isBlank()&&base!=null&&!base.isBlank()
+            &&ref.repositoryFullName().equalsIgnoreCase(current.path("base").path("repo").path("full_name").asText(""))
+            &&"open".equals(current.path("state").asText(""))
+            &&current.path("draft").isBoolean()&&!current.path("draft").asBoolean()
+            &&head.equals(current.path("head").path("sha").asText(""))
+            &&base.equals(current.path("base").path("sha").asText(""));
     }
 
     /**
@@ -79,7 +93,7 @@ public class GitHubPullRequestClient {
         String payload;
         try {
             payload = objectMapper.writeValueAsString(java.util.Map.of("body", body));
-        } catch (JsonProcessingException ex) {
+        } catch (JacksonException ex) {
             throw new GitHubApiException("Failed to build comment request", 0, ex);
         }
         HttpRequest.Builder builder = HttpRequest.newBuilder(endpoint)
@@ -94,7 +108,7 @@ public class GitHubPullRequestClient {
         }
         HttpResponse<String> response;
         try {
-            response = httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+            response = httpClient.send(builder.build(), boundedBody(properties.maxDiffBytes(),properties.timeoutMs()));
         } catch (IOException ex) {
             throw new GitHubApiException("GitHub comment request failed: " + ex.getMessage(), 0, ex);
         } catch (InterruptedException ex) {
@@ -106,9 +120,26 @@ public class GitHubPullRequestClient {
         }
         try {
             return objectMapper.readTree(response.body()).path("html_url").asText("");
-        } catch (JsonProcessingException ex) {
+        } catch (JacksonException ex) {
             throw new GitHubApiException("GitHub returned invalid JSON for comment", 201, ex);
         }
+    }
+
+    public java.util.Optional<String> findOwnComment(PullRequestRef ref,String marker) {
+        String base=properties.apiBaseUrl().replaceAll("/+$","");
+        long user=getJson(URI.create(base+"/user")).path("id").asLong(-1);
+        if(user<=0)return java.util.Optional.empty();
+        String path=base+"/repos/"+ref.owner()+"/"+ref.repo()+"/issues/"+ref.number()+"/comments?per_page=100&page=";
+        for(int page=1;page<=10;page++){
+            JsonNode comments=getJson(URI.create(path+page));
+            if(!comments.isArray())break;
+            for(JsonNode comment:comments)if(comment.path("user").path("id").asLong(-1)==user && comment.path("body").asText("").contains(marker)) {
+                String url=comment.path("html_url").asText("");
+                if(!url.isBlank())return java.util.Optional.of(url);
+            }
+            if(comments.size()<100)break;
+        }
+        return java.util.Optional.empty();
     }
 
     private URI pullRequestUri(PullRequestRef ref) {
@@ -124,7 +155,7 @@ public class GitHubPullRequestClient {
         HttpResponse<String> response = send(endpoint, "application/vnd.github+json");
         try {
             return objectMapper.readTree(response.body());
-        } catch (JsonProcessingException ex) {
+        } catch (JacksonException ex) {
             throw new GitHubApiException("GitHub returned invalid JSON", response.statusCode(), ex);
         }
     }
@@ -145,9 +176,10 @@ public class GitHubPullRequestClient {
         }
         HttpResponse<String> response;
         try {
-            response = httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+            response = httpClient.send(builder.build(), boundedBody(properties.maxDiffBytes(),properties.timeoutMs()));
         } catch (IOException ex) {
-            throw new GitHubApiException("GitHub request failed: " + ex.getMessage(), 0, ex);
+            if(ex.getMessage()!=null&&ex.getMessage().contains("size limit"))throw new GitHubApiException("GitHub response exceeds configured size limit",413,ex);
+            throw new GitHubApiException("GitHub request failed", 0, ex);
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             throw new GitHubApiException("GitHub request interrupted", 0, ex);
@@ -159,6 +191,10 @@ public class GitHubPullRequestClient {
         throw new GitHubApiException(errorMessage(status), status);
     }
 
+    public static HttpResponse.BodyHandler<String> boundedBody(int maxBytes){
+        return boundedBody(maxBytes,30_000);
+    }
+    public static HttpResponse.BodyHandler<String> boundedBody(int maxBytes,long timeoutMs){return info->new BoundedBodySubscriber(maxBytes,timeoutMs);}
     private String errorMessage(int status) {
         return switch (status) {
             case 401 -> "GitHub authentication failed; check GITHUB_TOKEN";

@@ -5,7 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.yumu.reviewpilot.diff.DiffParser;
 import com.yumu.reviewpilot.diff.ParsedDiff;
 import com.yumu.reviewpilot.llm.LlmReviewResult;
@@ -76,7 +76,7 @@ class EvaluationRunnerTest {
     void hybridModeMergesLlmFindingsAndTokens() {
         OpenAiCompatibleLlmReviewer llm = mock(OpenAiCompatibleLlmReviewer.class);
         when(llm.isConfigured()).thenReturn(true);
-        when(llm.review(any(ParsedDiff.class))).thenReturn(new LlmReviewResult(
+        when(llm.review(any(ParsedDiff.class),org.mockito.ArgumentMatchers.anyString())).thenReturn(new LlmReviewResult(
                 List.of(), "deepseek-chat", "review-v1", 100, 20, 5, 1, 0));
         var runner = runner(llm);
 
@@ -84,7 +84,42 @@ class EvaluationRunnerTest {
         EvaluationResult rules = runner.run(EvaluationMode.RULES);
 
         assertThat(hybrid.truePositives()).isEqualTo(rules.truePositives());
-        assertThat(hybrid.promptTokens()).isEqualTo(30 * 100);
-        assertThat(hybrid.completionTokens()).isEqualTo(30 * 20);
+        assertThat(hybrid.promptTokens()).isEqualTo(30L * 100);
+        assertThat(hybrid.completionTokens()).isEqualTo(30L * 20);
+    }
+    @Test void capturedBatchReplaysTwiceWithoutNewModelCallsAndFailsClosed(){
+        OpenAiCompatibleLlmReviewer llm=mock(OpenAiCompatibleLlmReviewer.class);
+        when(llm.isConfigured()).thenReturn(true);when(llm.configurationFingerprint()).thenReturn("fixture-config");
+        when(llm.promptVersion()).thenReturn("fixture-prompt");when(llm.model()).thenReturn("fixture-model");
+        when(llm.inputFingerprint(any())).thenReturn("fixture-input");
+        when(llm.review(any(ParsedDiff.class),org.mockito.ArgumentMatchers.anyString())).thenReturn(new LlmReviewResult(List.of(),"fixture-model","fixture-prompt",20,5,3,1,0));
+        var runner=runner(llm);var capture=runner.capture();
+        var first=runner.replay(capture);var second=runner.replay(capture);
+        assertThat(first.hybrid().truePositives()).isEqualTo(second.hybrid().truePositives());
+        assertThat(first.capturePromptTokens()).isEqualTo(600L);assertThat(first.evidenceStatus()).isEqualTo("UNVERIFIED_IMPORTED_CAPTURE");assertThat(first.hybrid().promptTokens()).isNull();assertThat(first.modelCallsDuringReplay()).isZero();
+        org.mockito.Mockito.verify(llm,org.mockito.Mockito.times(30)).review(any(ParsedDiff.class),org.mockito.ArgumentMatchers.anyString());
+        var incomplete=new EvaluationCapture(capture.batchId(),capture.datasetVersion(),capture.datasetFingerprint(),capture.configurationFingerprint(),capture.promptVersion(),capture.model(),capture.rows().subList(0,29));
+        org.assertj.core.api.Assertions.assertThatThrownBy(()->runner.replay(incomplete)).isInstanceOf(IllegalArgumentException.class);
+    }
+    @Test void importedCaptureRejectsUnboundedCountersAndLabelsUnverifiedEvidence(){
+        OpenAiCompatibleLlmReviewer llm=mock(OpenAiCompatibleLlmReviewer.class);
+        when(llm.isConfigured()).thenReturn(true);when(llm.configurationFingerprint()).thenReturn("fixture-config");
+        when(llm.promptVersion()).thenReturn("fixture-prompt");when(llm.model()).thenReturn("requested");
+        when(llm.inputFingerprint(any())).thenReturn("fixture-input");
+        when(llm.review(any(ParsedDiff.class),org.mockito.ArgumentMatchers.anyString())).thenReturn(new LlmReviewResult(List.of(),"reported","fixture-prompt",20,5,3,1,0));
+        var runner=runner(llm);var capture=runner.capture();
+        assertThat(capture.rows().getFirst().providerModel()).isEqualTo("reported");
+        assertThat(capture.rows().getFirst().providerModelReported()).isTrue();
+        assertThat(runner.replay(capture).evidenceStatus()).isEqualTo("UNVERIFIED_IMPORTED_CAPTURE");
+        var rows=new java.util.ArrayList<>(capture.rows());var first=rows.getFirst();
+        rows.set(0,new EvaluationCapture.Row(first.caseId(),first.inputFingerprint(),true,first.observations(),Integer.MAX_VALUE,5,3,1,0,0,0,"reported",true));
+        var invalid=new EvaluationCapture(capture.batchId(),capture.datasetVersion(),capture.datasetFingerprint(),capture.configurationFingerprint(),capture.promptVersion(),capture.model(),rows);
+        org.assertj.core.api.Assertions.assertThatThrownBy(()->runner.replay(invalid)).isInstanceOf(IllegalArgumentException.class);
+    }
+    @Test void failedModelCaseProducesPartialCoverageRatherThanFalseCleanResult(){
+        OpenAiCompatibleLlmReviewer llm=mock(OpenAiCompatibleLlmReviewer.class);when(llm.isConfigured()).thenReturn(true);
+        when(llm.review(any(ParsedDiff.class),org.mockito.ArgumentMatchers.anyString())).thenThrow(new com.yumu.reviewpilot.llm.LlmReviewException("synthetic error",1)).thenReturn(new LlmReviewResult(List.of(),"fixture","fixture",20,5,1,1,0));
+        var result=runner(llm).run(EvaluationMode.LLM);
+        assertThat(result.status()).isEqualTo("PARTIAL");assertThat(result.failedCases()).isEqualTo(1);assertThat(result.evaluatedCases()).isEqualTo(29);assertThat(result.attempts()).isEqualTo(30);
     }
 }

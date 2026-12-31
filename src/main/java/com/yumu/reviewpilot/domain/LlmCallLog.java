@@ -48,6 +48,15 @@ public class LlmCallLog {
     @Column(name = "dropped_findings", nullable = false)
     private int droppedFindings;
 
+    private Integer invalidFindings;
+    private Integer duplicateFindings;
+    private Integer cappedFindings;
+    private Integer mergeDropped;
+    public void breakdown(int invalid,int duplicates,int capped,int merged){invalidFindings=invalid;duplicateFindings=duplicates;cappedFindings=capped;mergeDropped=merged;}
+    public Integer getInvalidFindings(){return invalidFindings;}
+    public Integer getDuplicateFindings(){return duplicateFindings;}
+    public Integer getCappedFindings(){return cappedFindings;}
+    public Integer getMergeDropped(){return mergeDropped;}
     @Column(length = 1000)
     private String errorMessage;
 
@@ -63,14 +72,14 @@ public class LlmCallLog {
         this.id = UUID.randomUUID();
         this.job = job;
         this.status = status;
-        this.model = model;
+        this.model = com.yumu.reviewpilot.config.SecretRedactor.cap(model,128);
         this.promptVersion = promptVersion;
         this.promptTokens = promptTokens;
         this.completionTokens = completionTokens;
         this.latencyMs = latencyMs;
         this.attempts = attempts;
         this.droppedFindings = droppedFindings;
-        this.errorMessage = errorMessage;
+        this.errorMessage = com.yumu.reviewpilot.config.SecretRedactor.cap(errorMessage,1000);
         this.createdAt = Instant.now();
     }
 

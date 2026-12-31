@@ -5,6 +5,7 @@ import jakarta.validation.constraints.Size;
 
 public record CreateLocalDiffReviewRequest(
         @Size(max = 512) String sourceRef,
-        @NotBlank @Size(max = 1_000_000) String diffText
+        @NotBlank @Size(max = 1_000_000) String diffText,
+        Boolean useModel
 ) {
 }

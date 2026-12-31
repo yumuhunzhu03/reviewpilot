@@ -32,6 +32,27 @@ public class WebhookDelivery {
     @Column(nullable = false)
     private Instant receivedAt;
 
+    @Column(length=64) private String bodyHash;
+    @Column(length=256) private String repositoryName;
+    private Integer prNumber;
+    @Column(length=64) private String leaseOwner;
+    private Instant leaseUntil;
+    @Column(nullable=false) private int attempts;
+    public String getBodyHash(){return bodyHash;}
+    public String getRepositoryName(){return repositoryName;}
+    public Integer getPrNumber(){return prNumber;}
+    public int getAttempts(){return attempts;}
+    public boolean owns(String token){return token.equals(leaseOwner);}
+    public void assign(String hash,String repo,Integer pr){bodyHash=hash;repositoryName=repo;prNumber=pr;}
+    public void queue(){status="RECEIVED";leaseOwner=null;leaseUntil=null;errorMessage=null;}
+    public boolean canRedeliver(Instant now){return attempts>=5&&("EXHAUSTED".equals(status)||"FAILED".equals(status)||"PROCESSING".equals(status))&&(leaseUntil==null||!leaseUntil.isAfter(now));}
+    public void redeliver(){attempts=0;queue();}
+    public boolean available(Instant now){return (status.equals("RECEIVED")||status.equals("FAILED"))&&(leaseUntil==null||leaseUntil.isBefore(now))||status.equals("PROCESSING")&&(leaseUntil==null||leaseUntil.isBefore(now));}
+    public void claim(String token,Instant now){status="PROCESSING";leaseOwner=token;leaseUntil=now.plusSeconds(900);attempts++;}
+    public void failureBackoff(String reason,Instant now){
+        markFailed(reason);if(attempts>=5)status="EXHAUSTED";
+        leaseOwner=null;leaseUntil=now.plusSeconds(Math.min(60,2L<<Math.min(5,attempts)));
+    }
     protected WebhookDelivery() {
     }
 
@@ -44,12 +65,12 @@ public class WebhookDelivery {
     }
 
     public void markAccepted(UUID jobId) {
-        this.status = "ACCEPTED";
+        this.status = "ACCEPTED";leaseOwner=null;leaseUntil=null;errorMessage=null;
         this.jobId = jobId;
     }
 
     public void markIgnored() {
-        this.status = "IGNORED";
+        this.status = "IGNORED";leaseOwner=null;leaseUntil=null;errorMessage=null;
     }
 
     public void markFailed(String errorMessage) {

@@ -76,6 +76,25 @@ public class ReviewJob {
     @Column(nullable = false)
     private Instant updatedAt;
 
+    @Column(length=64) private String leaseOwner;
+    @Column(nullable=false) private boolean localModelRequested;
+    @Column(nullable=false) private int omittedRuleFindings;
+    @Column(nullable=false) private boolean archived;
+    public boolean isArchived(){return archived;}
+    public void archive(){
+        if(!java.util.EnumSet.of(JobStatus.COMPLETED,JobStatus.PARTIAL,JobStatus.FAILED).contains(status)
+           ||java.util.EnumSet.of(WritebackStatus.QUEUED,WritebackStatus.SENDING,WritebackStatus.UNCERTAIN).contains(writebackStatus))
+            throw new IllegalStateException("Only settled review jobs can be archived");
+        archived=true;diffText="";commentPreview=null;errorMessage=null;writebackError=null;touch();
+    }
+    public boolean isLocalModelRequested(){return localModelRequested;}
+    public void requestLocalModel(){if(sourceType!=SourceType.LOCAL_DIFF)throw new IllegalStateException("Only a local diff needs local transfer consent");localModelRequested=true;}
+    public int getOmittedRuleFindings(){return omittedRuleFindings;}
+    public void setOmittedRuleFindings(int count){omittedRuleFindings=count;}
+    private Instant leaseUntil;
+    public boolean ownsLease(String owner){return owner.equals(leaseOwner);}
+    public void clearLease(){leaseOwner=null;leaseUntil=null;}
+
     @Version
     private long version;
 
@@ -85,9 +104,9 @@ public class ReviewJob {
     public ReviewJob(SourceType sourceType, String sourceRef, String diffHash, String diffText) {
         this.id = UUID.randomUUID();
         this.sourceType = Objects.requireNonNull(sourceType);
-        this.sourceRef = sourceRef;
+        this.sourceRef = com.yumu.reviewpilot.config.SecretRedactor.cap(sourceRef,512);
         this.diffHash = Objects.requireNonNull(diffHash);
-        this.diffText = Objects.requireNonNull(diffText);
+        this.diffText = com.yumu.reviewpilot.config.SecretRedactor.redact(Objects.requireNonNull(diffText));
         this.status = JobStatus.PENDING;
         this.createdAt = Instant.now();
         this.updatedAt = this.createdAt;
@@ -102,7 +121,7 @@ public class ReviewJob {
         job.repositoryFullName = repositoryFullName;
         job.pullRequestNumber = pullRequestNumber;
         job.pullRequestUrl = pullRequestUrl;
-        job.pullRequestTitle = pullRequestTitle;
+        job.pullRequestTitle = com.yumu.reviewpilot.config.SecretRedactor.cap(pullRequestTitle,512);
         job.headSha = headSha;
         job.baseSha = baseSha;
         return job;
@@ -116,6 +135,9 @@ public class ReviewJob {
         touch();
     }
 
+    public void markWritebackQueued(String preview){writebackStatus=WritebackStatus.QUEUED;commentPreview=preview;touch();}
+    public void markWritebackSending(){writebackStatus=WritebackStatus.SENDING;touch();}
+    public void markWritebackUncertain(){writebackStatus=WritebackStatus.UNCERTAIN;writebackError="Delivery outcome unknown; reconcile before taking further action";touch();}
     public void markWritebackSent(String commentUrl, String commentPreview) {
         this.writebackStatus = WritebackStatus.SENT;
         this.commentUrl = commentUrl;
@@ -132,7 +154,9 @@ public class ReviewJob {
         touch();
     }
 
-    public void markWritebackSkipped() {
+    public void markWritebackSkipped(){markWritebackSkipped(null);}
+    public void markWritebackSkipped(String reason) {
+        this.writebackError=reason;
         this.writebackStatus = WritebackStatus.SKIPPED;
         this.writebackAt = Instant.now();
         touch();
@@ -147,9 +171,14 @@ public class ReviewJob {
         this.errorMessage = null;
     }
 
+    public void markPartial(String reason){transitionTo(JobStatus.PARTIAL,JobStatus.RUNNING);errorMessage=reason;}
+    public void defer(java.time.Instant until){transitionTo(JobStatus.PENDING,JobStatus.RUNNING);leaseOwner=null;leaseUntil=until;}
+    public void resetPartial(){if(status!=JobStatus.PARTIAL&&status!=JobStatus.COMPLETED)throw new IllegalStateException("Review cannot be retried");status=JobStatus.PENDING;errorMessage=null;clearLease();touch();}
+
     public void resetForRetry() {
         transitionTo(JobStatus.PENDING, JobStatus.FAILED);
         this.errorMessage = null;
+        clearLease();
     }
 
     public void markFailed(String errorMessage) {
@@ -182,7 +211,7 @@ public class ReviewJob {
     }
 
     public String getSourceRef() {
-        return sourceRef;
+        return com.yumu.reviewpilot.config.SecretRedactor.redact(sourceRef);
     }
 
     public String getDiffHash() {
@@ -190,7 +219,7 @@ public class ReviewJob {
     }
 
     public String getDiffText() {
-        return diffText;
+        return com.yumu.reviewpilot.config.SecretRedactor.redact(diffText);
     }
 
     public JobStatus getStatus() {
@@ -198,7 +227,7 @@ public class ReviewJob {
     }
 
     public String getErrorMessage() {
-        return errorMessage;
+        return com.yumu.reviewpilot.config.SecretRedactor.redact(errorMessage);
     }
 
     public String getRepositoryFullName() {
@@ -214,7 +243,7 @@ public class ReviewJob {
     }
 
     public String getPullRequestTitle() {
-        return pullRequestTitle;
+        return com.yumu.reviewpilot.config.SecretRedactor.redact(pullRequestTitle);
     }
 
     public String getHeadSha() {
@@ -234,11 +263,11 @@ public class ReviewJob {
     }
 
     public String getCommentPreview() {
-        return commentPreview;
+        return com.yumu.reviewpilot.config.SecretRedactor.redact(commentPreview);
     }
 
     public String getWritebackError() {
-        return writebackError;
+        return com.yumu.reviewpilot.config.SecretRedactor.redact(writebackError);
     }
 
     public Instant getWritebackAt() {

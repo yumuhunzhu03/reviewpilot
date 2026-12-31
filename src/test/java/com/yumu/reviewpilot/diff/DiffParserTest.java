@@ -112,4 +112,11 @@ class DiffParserTest {
                 .isInstanceOf(DiffParseException.class)
                 .hasMessageContaining("No file changes");
     }
+    @Test void quotedUnicodeAndOrdinaryMultiFilePathsAreDecoded() {
+        String d="diff --git \"a/src/\\344\\270\\255.java\" \"b/src/\\344\\270\\255.java\"\n--- \"a/src/\\344\\270\\255.java\"\n+++ \"b/src/\\344\\270\\255.java\"\n@@ -1 +1 @@\n-a\n+b\n";
+        var p=new DiffParser().parse(d);
+        assertThat(p.files().getFirst().newPath()).isEqualTo("src/中.java");
+        String plain="--- a/one space.java\n+++ b/one space.java\n@@ -1 +1 @@\n-a\n+b\n--- a/two.java\n+++ b/two.java\n@@ -1 +1 @@\n-x\n+y\n";
+        assertThat(new DiffParser().parse(plain).files()).hasSize(2);
+    }
 }

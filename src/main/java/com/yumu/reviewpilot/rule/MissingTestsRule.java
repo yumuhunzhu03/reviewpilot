@@ -28,6 +28,7 @@ public class MissingTestsRule implements ReviewRule {
                 .filter(path -> path != null && isProductionCode(path))
                 .toList();
         boolean hasTestChange = diff.files().stream()
+                .filter(file -> !file.binary() && file.changeType()!=ChangeType.DELETED && file.additions()>0)
                 .map(file -> file.newPath() != null ? file.newPath() : file.oldPath())
                 .anyMatch(path -> path != null && isTestFile(path));
 

@@ -11,7 +11,7 @@ public record LlmCallResponse(
         Integer completionTokens,
         Long latencyMs,
         int attempts,
-        int droppedFindings,
+        int droppedFindings,Integer invalidFindings,Integer duplicateFindings,Integer cappedFindings,Integer mergeDropped,
         String errorMessage
 ) {
     static LlmCallResponse from(LlmCallLog log) {
@@ -26,7 +26,7 @@ public record LlmCallResponse(
                 log.getCompletionTokens(),
                 log.getLatencyMs(),
                 log.getAttempts(),
-                log.getDroppedFindings(),
+                log.getDroppedFindings(),log.getInvalidFindings(),log.getDuplicateFindings(),log.getCappedFindings(),log.getMergeDropped(),
                 log.getErrorMessage());
     }
 }

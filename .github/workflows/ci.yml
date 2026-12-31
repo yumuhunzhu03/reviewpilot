@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -17,3 +20,46 @@ jobs:
           java-version: '21'
           cache: maven
       - run: mvn -B test
+
+  mysql-migration:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: reviewpilot_test
+          MYSQL_USER: reviewpilot_test
+          MYSQL_PASSWORD: fixture-ci-db-only
+          MYSQL_ROOT_PASSWORD: fixture-ci-root-only
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1"
+          --health-interval=5s --health-timeout=5s --health-retries=12
+    env:
+      RP_MYSQL_TEST: 'true'
+      RP_MYSQL_JDBC_URL: jdbc:mysql://127.0.0.1:3306/reviewpilot_test?serverTimezone=UTC&useSSL=false&allowPublicKeyRetrieval=true
+      RP_MYSQL_USER: reviewpilot_test
+      RP_MYSQL_PASSWORD: fixture-ci-db-only
+      LLM_ENABLED: 'false'
+      REVIEWPILOT_WRITEBACK_ENABLED: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - run: mvn -B -Dtest=MySqlMigrationIT test
+
+  runtime-security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - run: mvn -B -DskipTests package
+      - run: python3 scripts/scan-runtime.py target/reviewpilot-0.1.0-SNAPSHOT.jar

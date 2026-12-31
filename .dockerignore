@@ -1,0 +1,8 @@
+.git
+.env
+.env.*
+!.env.example
+target/*
+!target/reviewpilot-0.1.0-SNAPSHOT.jar
+**/*.log
+**/.DS_Store
